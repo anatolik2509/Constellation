@@ -59,16 +59,16 @@ class SelfDogfoodTest {
     @Test
     fun `comparator lambda calls are attributed to the enclosing class`() {
         // `analyze()` sorts with sortedBy/compareBy; kotlinc emits the comparators as
-        // `ProjectAnalyzer$analyze$$inlined$sortedBy$1`-style classes. The analyzer's own
+        // `BytecodeGraphBuilder$analyze$$inlined$sortedBy$1`-style classes. The analyzer's own
         // bytecode never calls ComparisonsKt.compareValues directly — the edge below exists
         // only if the analyzer attributed the excluded comparator classes via EnclosingMethod.
         // kotlinc dispatches compareValues with invokestatic, so the edge is CALLS_STATIC.
         val e = graph.edges.firstOrNull {
-            it.from == "org.example.constellation.core.api.ProjectAnalyzer" &&
+            it.from == "org.example.constellation.core.analyze.BytecodeGraphBuilder" &&
                 it.to == "kotlin.comparisons.ComparisonsKt" &&
                 it.type == Relation.CALLS_STATIC
         }
-        assertNotNull(e, "no ProjectAnalyzer -> ComparisonsKt static-call edge")
+        assertNotNull(e, "no BytecodeGraphBuilder -> ComparisonsKt static-call edge")
         assertTrue(e!!.methods.any { it.signature.name == "compareValues" })
     }
 }

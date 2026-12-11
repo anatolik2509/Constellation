@@ -12,7 +12,8 @@ internal class RawClassInfo(
     val staticFields: List<RawField>,
     val recordComponents: List<String>,
     val methods: List<RawMethod>,
-    val calls: List<RawCall>,
+    val hasKotlinMetadata: Boolean,
+    val executionFields: List<RawFieldDeclaration>,
     val sourceFile: String?,
     /** EnclosingMethod attribute — the natural owner of anonymous/local/synthetic bodies. */
     val enclosingMethod: RawEnclosing? = null,

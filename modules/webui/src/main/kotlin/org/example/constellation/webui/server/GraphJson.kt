@@ -70,7 +70,7 @@ object GraphJson {
             // so it never appears here). Order follows the enum, i.e. stable.
             putArray("methodTraitCatalog").addAll(
                 g.edges
-                    .filter { it.type == Relation.CALLS || it.type == Relation.CALLS_STATIC }
+                    .filter { it.type.isCall }
                     .flatMap { it.methods }
                     .flatMap { it.traits.asSequence() }
                     .groupingBy { it }
@@ -146,7 +146,7 @@ object GraphJson {
         put("from", e.from)
         put("to", e.to)
         put("type", e.type.name)
-        if (e.type == Relation.CALLS || e.type == Relation.CALLS_STATIC) {
+        if (e.type.isCall) {
             putArray("methods").addAll(e.methods.map(::methodRefJson))
         }
     }

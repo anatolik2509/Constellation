@@ -2,8 +2,10 @@ package org.example.constellation.core.api.model
 
 /** A type reference used in method signatures. */
 sealed interface TypeRef {
+    /** A primitive signature type or a void return, identified by [kind]. */
     data class Primitive(val kind: PrimitiveKind) : TypeRef
 
+    /** An array of [element]. Nested array types represent multiple dimensions. */
     class Array(val element: TypeRef) : TypeRef {
         override fun equals(other: Any?) = other is Array && other.element == element
         override fun hashCode() = element.hashCode() * 31

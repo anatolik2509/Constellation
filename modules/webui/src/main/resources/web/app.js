@@ -7,6 +7,7 @@
 const CATEGORIES = [
   { id: 'CLASS', label: 'Class', color: '#3987e5', shape: 'ellipse' },
   { id: 'DATA', label: 'Data model', color: '#d95926', shape: 'round-rectangle' },
+  { id: 'ENUM', label: 'Enum', color: '#c39cf1', shape: 'triangle' },
   { id: 'INTERFACE', label: 'Interface', color: '#199e70', shape: 'diamond' },
   { id: 'ANNOTATION', label: 'Annotation', color: '#c98500', shape: 'hexagon' },
   { id: 'EXTERNAL', label: 'External', color: '#d55181', shape: 'ellipse', dashed: true },
@@ -41,8 +42,15 @@ const state = {
   collapsed: new Set(), // collapsed package names (view-level, survives refilters)
   meta: null,
   graph: null,
+  canvasGraph: null,
   cy: null,
   layoutNeeded: true,
+  view: 'graph',
+  selectedId: null,
+  classPage: 0,
+  nodesById: new Map(),
+  incoming: new Map(),
+  outgoing: new Map(),
 };
 
 // ---------- API ----------
@@ -211,22 +219,14 @@ function sum(arr) { return arr.reduce((a, b) => a + b, 0); }
 
 // ---------- graph rendering ----------
 
-const STYLESHEET = [
-  { selector: 'node', style: {
-    'label': 'data(simpleName)',
-    'font-size': 10,
-    'color': INK_2,
-    'width': 24, 'height': 24,
-    'text-valign': 'bottom', 'text-margin-y': 6,
-    'text-wrap': 'ellipsis', 'text-max-width': 90,
-    'border-width': 0,
-  } },
-  // Package containers: recessive nested boxes, never mistaken for class nodes
-  // (no fill, hairline border, muted top-left label, auto-sized to children).
-  // The label is the package's last segment — the nesting spells the full name,
-  // and short labels fit even small containers; a surface-colored background
-  // keeps the label readable where it does extend past the box.
-  { selector: 'node.package-group', style: {
+// Package containers: recessive nested boxes, never mistaken for class nodes
+// (no fill, hairline border, muted top-left label, auto-sized to children).
+// The label is the package's last segment — the nesting spells the full name,
+// and short labels fit even small containers; a surface-colored background
+// keeps the label readable where it does extend past the box.
+const PACKAGE_GROUP_STYLE = {
+  selector: 'node.package-group',
+  style: {
     'shape': 'round-rectangle',
     'background-color': 'rgba(255, 255, 255, 0.02)',
     'border-color': HAIRLINE,
@@ -242,10 +242,23 @@ const STYLESHEET = [
     'text-background-opacity': 0.9,
     'text-background-padding': 2,
     'padding': 24,
+  },
+};
+
+const STYLESHEET = [
+  { selector: 'node', style: {
+    'label': 'data(simpleName)',
+    'font-size': 10,
+    'color': INK_2,
+    'width': 24, 'height': 24,
+    'text-valign': 'bottom', 'text-margin-y': 6,
+    'text-wrap': 'ellipsis', 'text-max-width': 90,
+    'border-width': 0,
   } },
+  PACKAGE_GROUP_STYLE,
   // Collapsed package: one enlarged square of its own color — unmistakably
   // not a class node; tap to expand. (Palette slot 7, validated adjacent to
-  // the six category colors; size + label carry identity too.)
+  // the category colors; size + label carry identity too.)
   { selector: 'node.collapsed-package', style: {
     'shape': 'rectangle',
     'background-color': '#9085e9',
@@ -288,6 +301,8 @@ const STYLESHEET = [
     },
   })),
   { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#ffffff', 'border-opacity': 0.9 } },
+  { selector: 'node.entry-point', style: { 'border-width': 3, 'border-color': '#70efc0' } },
+  { selector: 'node.entry-point:selected', style: { 'border-width': 4 } },
   { selector: 'node:hover', style: { 'overlay-color': '#ffffff', 'overlay-opacity': 0.10 } },
   { selector: 'node.package-group:hover', style: { 'overlay-opacity': 0 } },
   { selector: 'edge:hover', style: { 'overlay-color': '#ffffff', 'overlay-opacity': 0.08, 'opacity': 1 } },
@@ -315,6 +330,27 @@ function collapsedAncestorOf(pkg) {
   }
 }
 
+/** Creates (once) the container for [pkg]; recursion builds the ancestor chain. */
+function packageContainerFor(packages, pkg) {
+  if (packages.has(pkg)) return packages.get(pkg).data.id;
+  const element = {
+    group: 'nodes',
+    data: {
+      id: PKG_ID_PREFIX + pkgKey(pkg),
+      pkg: pkg,
+      simpleName: pkg === '' ? '(default package)' : pkg.substring(pkg.lastIndexOf('.') + 1),
+    },
+    classes: ['package-group'],
+    position: { x: 0, y: 0 },
+  };
+  packages.set(pkg, element);
+  const dot = pkg.lastIndexOf('.');
+  if (dot > 0) {
+    element.data.parent = packageContainerFor(packages, pkg.substring(0, dot));
+  }
+  return element.data.id;
+}
+
 /**
  * Builds cytoscape elements: leaf class nodes plus (optionally) nested package
  * containers. Collapsed packages become single nodes, and every edge touching
@@ -331,26 +367,7 @@ function toElements(graph) {
     return graph.nodes.filter((n) => n.pkg === pkg || n.pkg.startsWith(prefix)).length;
   };
 
-  /** Creates (once) the container for [pkg]; recursion builds the ancestor chain. */
-  function containerFor(pkg) {
-    if (packages.has(pkg)) return packages.get(pkg).data.id;
-    const element = {
-      group: 'nodes',
-      data: {
-        id: PKG_ID_PREFIX + pkgKey(pkg),
-        pkg: pkg,
-        simpleName: pkg === '' ? '(default package)' : pkg.substring(pkg.lastIndexOf('.') + 1),
-      },
-      classes: ['package-group'],
-      position: { x: 0, y: 0 },
-    };
-    packages.set(pkg, element);
-    const dot = pkg.lastIndexOf('.');
-    if (dot > 0) {
-      element.data.parent = containerFor(pkg.substring(0, dot));
-    }
-    return element.data.id;
-  }
+  const containerFor = (pkg) => packageContainerFor(packages, pkg);
 
   function collapsedNodeFor(pkg) {
     if (collapsedNodes.has(pkg)) return collapsedNodes.get(pkg).data.id;
@@ -386,7 +403,8 @@ function toElements(graph) {
   const nodes = visibleClasses.map((n) => {
     const data = { ...n };
     if (state.groupByPackage) data.parent = containerFor(n.pkg);
-    return { group: 'nodes', data };
+    const classes = n.methods.some((method) => method.traits.includes('ENTRY_POINT')) ? ['entry-point'] : [];
+    return { group: 'nodes', data, classes };
   });
 
   const edges = [];
@@ -461,6 +479,7 @@ function shiftNode(cy, node, dx, dy) {
 
 function updateElements(graph, { randomize = false } = {}) {
   const cy = state.cy;
+  state.canvasGraph = graph;
   const previous = {};
   cy.nodes().forEach((n) => (previous[n.id()] = n.position()));
   const zoom = cy.zoom();
@@ -518,9 +537,6 @@ function updateElements(graph, { randomize = false } = {}) {
   });
   layout.run();
 
-  document.getElementById('counts').textContent =
-    `${graph.nodes.length} nodes · ${graph.edges.length} edges`;
-
   const emptyEl = document.getElementById('empty');
   const analyzed = state.meta ? state.meta.analyzedClasses : 0;
   emptyEl.hidden = graph.nodes.length !== 0;
@@ -533,11 +549,116 @@ function updateElements(graph, { randomize = false } = {}) {
   }
 }
 
+// ---------- class list ----------
+
+const CLASS_PAGE_SIZE = 100;
+
+function renderClassList() {
+  const search = document.getElementById('classSearch').value.trim().toLowerCase();
+  const terms = search.split(/\s+/).filter(Boolean);
+  const classes = (state.graph?.nodes ?? []).filter((node) => {
+    if (node.origin.type !== 'project') return false;
+    const text = [node.id, node.origin.module, node.origin.sourceSet, node.sourceFile].join(' ').toLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+  const lastPage = Math.max(0, Math.ceil(classes.length / CLASS_PAGE_SIZE) - 1);
+  state.classPage = Math.min(state.classPage, lastPage);
+  const start = state.classPage * CLASS_PAGE_SIZE;
+  const page = classes.slice(start, start + CLASS_PAGE_SIZE);
+
+  document.getElementById('classRows').innerHTML = page.map((node) => `
+    <tr>
+      <td>
+        <button type="button" class="class-name" data-class-id="${escapeAttr(node.id)}">
+          ${swatchHtml(CATEGORY_BY_ID[node.category])}
+          ${escapeHtml(node.simpleName)}
+        </button>
+        <span class="class-secondary">${CATEGORY_BY_ID[node.category].label} · ${escapeHtml(node.id)}</span>
+      </td>
+      <td>${escapeHtml(node.origin.module)}
+        <span class="class-secondary">${escapeHtml(node.origin.sourceSet)}</span>
+      </td>
+      <td class="number">${node.methods.length}</td>
+      <td class="number">${state.incoming.get(node.id)?.length ?? 0}</td>
+      <td class="number">${state.outgoing.get(node.id)?.length ?? 0}</td>
+    </tr>`).join('');
+  syncClassSelection();
+
+  const empty = document.getElementById('classEmpty');
+  empty.hidden = page.length > 0;
+  empty.textContent = search ? 'No classes match your search.' : 'No analyzed classes match the current filters.';
+  document.getElementById('classCount').textContent = lastPage
+    ? `${start + 1}–${start + page.length} of ${classes.length} classes`
+    : `${classes.length} ${classes.length === 1 ? 'class' : 'classes'}`;
+  document.getElementById('classPages').hidden = lastPage === 0;
+  document.getElementById('classPrev').disabled = state.classPage === 0;
+  document.getElementById('classNext').disabled = state.classPage === lastPage;
+}
+
+function syncClassSelection() {
+  document.querySelectorAll('#classRows [data-class-id]').forEach((button) => {
+    if (button.dataset.classId === state.selectedId) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  });
+}
+
+function setView(view) {
+  const list = view === 'list';
+  const graph = view === 'graph';
+  const service = view === 'service';
+  state.view = view;
+  document.body.dataset.view = view;
+  document.getElementById('graphView').setAttribute('aria-pressed', String(graph));
+  document.getElementById('listView').setAttribute('aria-pressed', String(list));
+  document.getElementById('serviceView').setAttribute('aria-pressed', String(service));
+  document.getElementById('cy').hidden = !graph;
+  document.getElementById('classSearch').hidden = !list;
+  document.getElementById('classList').hidden = !list;
+  document.getElementById('servicePane').hidden = !service;
+  document.getElementById('packageGrouping').hidden = !graph;
+  document.getElementById('relayout').hidden = !graph;
+  document.getElementById('empty').hidden = !graph || state.graph?.nodes.length !== 0;
+  if (service) {
+    document.getElementById('sidebar').hidden = true;
+    showService();
+  } else {
+    if (state.selectedId !== null) showNodeDetails(state.selectedId);
+    if (list) renderClassList();
+    else {
+      state.cy.resize();
+      renderCanvas();
+    }
+  }
+}
+
+function bindClassList() {
+  document.getElementById('graphView').addEventListener('click', () => setView('graph'));
+  for (const id of ['serviceHideExternal', 'serviceHideStandardLibrary', 'serviceGroupByPackage']) {
+    document.getElementById(id).addEventListener('change', () => showService(true));
+  }
+  document.getElementById('serviceView').addEventListener('click', () => setView('service'));
+  document.getElementById('listView').addEventListener('click', () => setView('list'));
+  document.getElementById('classSearch').addEventListener('input', () => {
+    state.classPage = 0;
+    renderClassList();
+  });
+  document.getElementById('classRows').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-class-id]');
+    if (button) showNodeDetails(button.dataset.classId);
+  });
+  for (const [id, delta] of [['classPrev', -1], ['classNext', 1]]) {
+    document.getElementById(id).addEventListener('click', () => {
+      state.classPage += delta;
+      renderClassList();
+      document.querySelector('.class-table-scroll').scrollTop = 0;
+    });
+  }
+}
+
 // ---------- details sidebar ----------
 
 const TYPE_LABEL = Object.fromEntries(EDGE_TYPES.map((t) => [t.id, t.label]));
-const CAT_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
-const CAT_COLOR = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.color]));
+const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((category) => [category.id, category]));
 
 const CARRIER_LABEL = {
   JAVA_BEAN: 'java bean',
@@ -552,6 +673,7 @@ const STATIC_CARRIER_LABEL = {
 };
 const METHOD_TRAIT_LABEL = {
   STATIC: 'static',
+  ENTRY_POINT: 'entry point',
   CONSTRUCTOR: 'constructor',
   GETTER: 'getter',
   SETTER: 'setter',
@@ -560,7 +682,7 @@ const METHOD_TRAIT_LABEL = {
 /** Trait badges next to a method signature, e.g. "getX(): int  getter". */
 function methodTraitsHtml(traits) {
   if (!traits || traits.length === 0) return '';
-  return ` <span class="mtraits">${traits.map((t) => METHOD_TRAIT_LABEL[t] || t).join(' · ')}</span>`;
+  return ` <span class="mtraits">${traits.map((t) => escapeHtml(METHOD_TRAIT_LABEL[t] || t)).join(' · ')}</span>`;
 }
 
 /** Provider traits rendered generically; known payloads get nicer labels. */
@@ -568,6 +690,7 @@ function traitsBadge(node) {
   if (!node.traits || node.traits.length === 0) return '';
   return node.traits.map((t) => {
     if (t.id === 'constellation.data-model') {
+      if (node.category === 'ENUM' && t.carrier === 'ENUM') return '';
       return ` · ${CARRIER_LABEL[t.carrier] || t.carrier}`;
     }
     if (t.id === 'constellation.static-component') {
@@ -585,64 +708,99 @@ function originLines(node) {
 }
 
 
+function hideNodeDetails() {
+  state.selectedId = null;
+  document.getElementById('sidebar').hidden = true;
+  syncClassSelection();
+}
+
 function showNodeDetails(id) {
-  const node = state.graph.nodes.find((n) => n.id === id);
+  const node = state.nodesById.get(id);
+  if (!node) {
+    hideNodeDetails();
+    return;
+  }
+  state.selectedId = id;
   const sb = document.getElementById('sidebar');
-  if (!node) { sb.hidden = true; return; }
+  const out = state.outgoing.get(id) ?? [];
+  const inc = state.incoming.get(id) ?? [];
 
-  const out = state.graph.edges.filter((e) => e.from === id);
-  const inc = state.graph.edges.filter((e) => e.to === id);
-
-  const edgeList = (edges, dir) => edges.map((e) => `
-    <div class="edge-group">
-      <div class="edge-head"><span class="dir">${dir === 'out' ? '→' : '←'}</span>
-        <span class="other">${escapeHtml(dir === 'out' ? e.to : e.from)}</span>
-        <span class="dir">${TYPE_LABEL[e.type]}</span></div>
-      ${(e.type === 'CALLS' || e.type === 'CALLS_STATIC') && e.methods.length ? `<div class="methods">${e.methods.map((m) => escapeHtml(m.display) + (m.traits && m.traits.length ? ` <span class="mtraits">(${m.traits.map((t) => METHOD_TRAIT_LABEL[t] || t).join('·')})</span>` : '')).join(', ')}</div>` : ''}
-    </div>`).join('');
+  const edgeList = (edges, outgoing) => edges.map((edge) => {
+    const target = outgoing ? edge.to : edge.from;
+    return `
+      <div class="edge-group">
+        <div class="edge-head"><span class="dir">${outgoing ? '→' : '←'}</span>
+          <button type="button" class="edge-target" data-class-id="${escapeAttr(target)}">${escapeHtml(target)}</button>
+          <span class="dir">${TYPE_LABEL[edge.type]}</span></div>
+        ${edge.methods?.length ? `<ul class="methods">${edge.methods.map((m) =>
+          `<li>${escapeHtml(m.display)}${methodTraitsHtml(m.traits)}</li>`).join('')}</ul>` : ''}
+      </div>`;
+  }).join('');
 
   sb.innerHTML = `
-    <button class="close" title="Close">✕</button>
+    <button type="button" class="close" aria-label="Close class details">✕</button>
     <h3>${escapeHtml(node.id)}</h3>
-    <span class="badge">${swatchHtml({ color: CAT_COLOR[node.category], shape: 'round-rectangle' })}
-      ${CAT_LABEL[node.category]}${traitsBadge(node)}</span>
+    <span class="badge">${swatchHtml(CATEGORY_BY_ID[node.category])}
+      ${CATEGORY_BY_ID[node.category].label}${escapeHtml(traitsBadge(node))}</span>
     <div class="kv">package: <code>${node.pkg === '' ? '(default)' : escapeHtml(node.pkg)}</code></div>
     ${originLines(node)}
     ${node.sourceFile ? `<div class="kv">source: <code>${escapeHtml(node.sourceFile)}</code></div>` : ''}
     <h4>Methods (${node.methods.length})</h4>
-    <ul>${node.methods.slice(0, 40).map((m) => `<li><code>${escapeHtml(m.display)}</code>${methodTraitsHtml(m.traits)}</li>`).join('')}
-        ${node.methods.length > 40 ? `<li>… ${node.methods.length - 40} more</li>` : ''}</ul>
-    <h4>Outgoing (${out.length})</h4>${out.length ? edgeList(out, 'out') : '<div class="kv">none</div>'}
-    <h4>Incoming (${inc.length})</h4>${inc.length ? edgeList(inc, 'in') : '<div class="kv">none</div>'}`;
+    <ul>${node.methods.map((m) => `<li><code>${escapeHtml(m.display)}</code>${methodTraitsHtml(m.traits)}</li>`).join('')}</ul>
+    <h4>Outgoing (${out.length})</h4>${out.length ? edgeList(out, true) : '<div class="kv">none</div>'}
+    <h4>Incoming (${inc.length})</h4>${inc.length ? edgeList(inc, false) : '<div class="kv">none</div>'}`;
   sb.hidden = false;
-  sb.querySelector('.close').addEventListener('click', () => (sb.hidden = true));
+  sb.scrollTop = 0;
+  syncClassSelection();
 }
 
 // ---------- updates ----------
 
 let updateTimer = null;
+let graphRequest = 0;
 function scheduleUpdate() {
   clearTimeout(updateTimer);
+  graphRequest++;
   updateTimer = setTimeout(updateGraph, 300);
 }
 
+function renderCanvas() {
+  if (!state.graph || (state.canvasGraph === state.graph && !state.layoutNeeded)) return;
+  const first = state.cy.nodes().length === 0;
+  updateElements(state.graph, { randomize: state.layoutNeeded || first });
+  state.layoutNeeded = false;
+}
+
+function setGraph(graph) {
+  state.graph = graph;
+  state.nodesById = new Map(graph.nodes.map((node) => [node.id, node]));
+  state.incoming.clear();
+  state.outgoing.clear();
+  for (const edge of graph.edges) {
+    if (!state.incoming.has(edge.to)) state.incoming.set(edge.to, []);
+    if (!state.outgoing.has(edge.from)) state.outgoing.set(edge.from, []);
+    state.incoming.get(edge.to).push(edge);
+    state.outgoing.get(edge.from).push(edge);
+  }
+  document.getElementById('counts').textContent =
+    `${graph.nodes.length} nodes · ${graph.edges.length} edges`;
+  if (state.view === 'service') return;
+  if (state.selectedId !== null) showNodeDetails(state.selectedId);
+  if (state.view === 'list') renderClassList();
+  else renderCanvas();
+}
+
 async function updateGraph() {
+  const request = ++graphRequest;
   try {
     // An empty selection on any axis is a client-side empty state;
     // the API treats an absent/empty parameter as "no restriction".
     if (nothingSelected()) {
-      state.graph = { nodes: [], edges: [] };
-      updateElements(state.graph);
+      setGraph({ nodes: [], edges: [] });
       return;
     }
     const graph = await fetchJson(`/api/graph${buildQuery()}`);
-    state.graph = graph;
-    const first = !state.cy || state.cy.nodes().length === 0;
-    updateElements(graph, { randomize: state.layoutNeeded || first });
-    state.layoutNeeded = false;
-    const selected = state.cy.nodes(':selected');
-    if (selected.length) showNodeDetails(selected.first().id());
-    else document.getElementById('sidebar').hidden = true;
+    if (request === graphRequest) setGraph(graph);
   } catch (err) {
     console.error('updateGraph failed', err);
   }
@@ -667,6 +825,20 @@ async function init() {
   }
 
   state.cy = cytoscape({ container: document.getElementById('cy'), elements: [], style: STYLESHEET });
+  bindClassList();
+  document.getElementById('sidebar').addEventListener('click', (event) => {
+    if (event.target.closest('.close')) {
+      const selectedRow = document.querySelector('#classRows [aria-current="true"]');
+      hideNodeDetails();
+      if (state.view === 'list') (selectedRow ?? document.getElementById('classSearch')).focus();
+      return;
+    }
+    const target = event.target.closest('.edge-target');
+    if (target) {
+      showNodeDetails(target.dataset.classId);
+      document.querySelector('#sidebar .close').focus();
+    }
+  });
   state.cy.on('tap', 'node', (e) => {
     if (e.target.hasClass('package-group')) return; // collapse handled below
     if (e.target.hasClass('collapsed-package')) return; // expand handled below
@@ -685,7 +857,7 @@ async function init() {
     if (state.graph) updateElements(state.graph, { randomize: false });
   });
   state.cy.on('tap', (e) => {
-    if (e.target === state.cy) document.getElementById('sidebar').hidden = true;
+    if (e.target === state.cy) hideNodeDetails();
   });
 
   // Debug/testing hook: reach the view state and render pipeline from the console.
@@ -699,3 +871,96 @@ init().catch((err) => {
   el.hidden = false;
   el.innerHTML = `<div class="card">Failed to load graph: ${escapeHtml(String(err))}</div>`;
 });
+
+let serviceRequest;
+let serviceCanvas;
+
+async function showService(refilter = false) {
+  const status = document.getElementById('serviceStatus');
+  if (serviceCanvas && !refilter) {
+    serviceCanvas.resize();
+    return;
+  }
+  status.textContent = 'Loading Service graph…';
+  try {
+    serviceRequest ??= fetchJson('/api/optics/service');
+    const graph = await serviceRequest;
+    if (state.view !== 'service' || (serviceCanvas && !refilter)) return;
+    const hideExternal = document.getElementById('serviceHideExternal').checked;
+    const hideStandardLibrary = document.getElementById('serviceHideStandardLibrary').checked;
+    const classes = graph.classes.filter((type) =>
+      !(hideExternal && type.external) && !(hideStandardLibrary && type.standardLibrary));
+    const visible = new Set(classes.map((type) => type.name));
+    const edges = graph.edges.filter((edge) => visible.has(edge.from) && visible.has(edge.to));
+    if (!graph.entries.length) {
+      status.textContent = 'No main entry points found.';
+      return;
+    }
+    status.textContent = `${classes.length} services · ${edges.length} interactions`;
+    const details = document.getElementById('serviceInteractions');
+    details.innerHTML = edges.length ? edges.map((edge, index) => `
+      <details id="interaction-${index}">
+        <summary>${escapeHtml(edge.from)} → ${escapeHtml(edge.to)}</summary>
+        <ul>${edge.calls.map((call) => `<li><code>${escapeHtml(call.caller.signature)}</code>
+          → <code>${escapeHtml(call.target.signature)}</code>
+          <span class="class-secondary">${call.dispatch === 'STATIC' ? 'static' : 'instance'}</span></li>`).join('')}</ul>
+      </details>`).join('') : 'No calls between visible services.';
+    const packages = new Map();
+    const groupByPackage = document.getElementById('serviceGroupByPackage').checked;
+    const serviceNodes = classes.map((type) => {
+      const separator = type.name.lastIndexOf('.');
+      const packageName = separator < 0 ? '' : type.name.slice(0, separator);
+      const shortName = type.name.slice(separator + 1).split('$').filter(Boolean).at(-1) ?? type.name;
+      const data = { id: `class:${type.name}`, simpleName: shortName };
+      if (groupByPackage) data.parent = packageContainerFor(packages, packageName);
+      return { data, classes: type.external ? 'service-external' : '' };
+    });
+    const elements = [
+      ...packages.values(),
+      ...serviceNodes,
+      ...edges.map((edge, index) => ({
+        data: { id: `interaction-${index}`, source: `class:${edge.from}`, target: `class:${edge.to}` },
+      })),
+    ];
+    serviceCanvas?.destroy();
+    serviceCanvas = cytoscape({
+      container: document.getElementById('serviceCanvas'),
+      elements,
+      style: [
+        { selector: 'node', style: {
+          label: 'data(simpleName)', color: INK_2, 'font-size': 11,
+          'text-valign': 'bottom', 'text-wrap': 'ellipsis', 'text-max-width': 165,
+          'background-color': '#3987e5',
+        } },
+        PACKAGE_GROUP_STYLE,
+        { selector: 'node.service-external', style: { 'background-color': '#d55181' } },
+        { selector: 'edge', style: {
+          'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
+          'line-color': '#9085e9', 'target-arrow-color': '#9085e9',
+        } },
+        { selector: 'edge:selected', style: { width: 5 } },
+      ],
+      layout: { name: 'preset' },
+    });
+    if (serviceNodes.length) {
+      const layout = serviceCanvas.layout(groupByPackage
+        ? { name: 'fcose', animate: false, randomize: true, padding: 35, nodeDimensionsIncludeLabels: true }
+        : { name: 'breadthfirst', directed: true, padding: 35 });
+      if (groupByPackage) {
+        layout.on('layoutstop', () => {
+          separateOverlappingSiblings(serviceCanvas);
+          serviceCanvas.fit(undefined, 35);
+        });
+      }
+      layout.run();
+    }
+    serviceCanvas.on('tap', 'edge', (event) => {
+      const details = document.getElementById(event.target.id());
+      details.open = true;
+      details.scrollIntoView({ block: 'nearest' });
+    });
+  } catch (error) {
+    serviceRequest = undefined;
+    status.textContent = `Failed to load Service graph: ${error.message}`;
+  }
+}

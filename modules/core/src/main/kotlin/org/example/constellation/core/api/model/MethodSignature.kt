@@ -1,11 +1,18 @@
 package org.example.constellation.core.api.model
 
-/** A method with a readable signature — `zip(String, int[]): int` via [render]. */
+/**
+ * JVM method signature expressed with readable types.
+ *
+ * @property name Method name as stored in the class file, including `<init>` for constructors.
+ * @property params Parameter types in declaration order.
+ * @property returnType Return type, including [PrimitiveKind.VOID] for constructors and void methods.
+ */
 data class MethodSignature(
     val name: String,
     val params: List<TypeRef>,
     val returnType: TypeRef,
 ) {
+    /** Renders a short signature such as `zip(String, int[]): int`. */
     fun render(): String =
         "$name(${params.joinToString(", ") { it.render() }}): ${returnType.render()}"
 

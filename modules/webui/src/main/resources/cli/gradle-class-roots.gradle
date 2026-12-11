@@ -1,0 +1,23 @@
+import groovy.json.JsonOutput
+import org.gradle.api.tasks.SourceSetContainer
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def roots = root.allprojects.sort { it.path }.collectMany { project ->
+        def sourceSets = project.extensions.findByType(SourceSetContainer)
+        (sourceSets ?: []).collectMany { sourceSet ->
+            sourceSet.output.classesDirs.files.toList().sort().collect { directory ->
+                [directory: directory.absolutePath,
+                 module: project.path == ':' ? project.name : project.path,
+                 sourceSet: sourceSet.name]
+            }
+        }
+    }
+
+    def output = new File(System.getProperty('constellation.classRootsFile'))
+    root.tasks.register('constellationExportClassRoots') {
+        doLast {
+            output.setText(JsonOutput.toJson(roots), 'UTF-8')
+        }
+    }
+}

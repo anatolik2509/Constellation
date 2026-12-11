@@ -5,6 +5,13 @@ package org.example.constellation.core.analyze
  * Packages under `demo` are analyzed; `extlib` is compiled but kept out of the analysis input.
  */
 val RICH_FIXTURE: Map<String, String> = mapOf(
+    "demo/launch/Launcher.java" to """
+        package demo.launch;
+        public class Launcher {
+            public static void main(String... args) { }
+            public static void main(int ignored) { }
+        }
+    """.trimIndent(),
     "demo/model/Point.java" to """
         package demo.model;
         public class Point {
@@ -102,6 +109,9 @@ val RICH_FIXTURE: Map<String, String> = mapOf(
     "demo/animal/Animal.java" to """
         package demo.animal;
         public class Animal {
+            public Animal() { }
+            public Animal(int age) { }
+            public Animal(String name) { }
             public void eat() { }
         }
     """.trimIndent(),
@@ -109,6 +119,8 @@ val RICH_FIXTURE: Map<String, String> = mapOf(
     "demo/animal/Dog.java" to """
         package demo.animal;
         public class Dog extends Animal {
+            public Animal adopt() { return new Animal(1); }
+            public java.util.function.Function<String, Animal> factory() { return Animal::new; }
             public void bark() { }
         }
     """.trimIndent(),

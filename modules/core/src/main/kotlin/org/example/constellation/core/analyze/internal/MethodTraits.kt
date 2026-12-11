@@ -1,36 +1,46 @@
 package org.example.constellation.core.analyze.internal
 
+import org.example.constellation.core.api.model.MethodSignature
 import org.example.constellation.core.api.model.MethodTrait
 import org.example.constellation.core.api.model.PrimitiveKind
 import org.example.constellation.core.api.model.TypeRef
+import org.objectweb.asm.Opcodes.ACC_PUBLIC
+import org.objectweb.asm.Opcodes.ACC_STATIC
 
 /**
  * Syntactic method classification, computed next to [DescriptorParser] from
- * name, descriptor and (for declarations) the static access flag. Purely
- * shape-based: `getX()`/`isX()` with zero params and a non-void return is a
+ * name, descriptor and declaration access flags. Accessor detection is shape-based: `getX()`/`isX()` with zero params and a non-void return is a
  * getter, `setX(v)` with one param and void return is a setter — regardless
  * of whether a matching field exists (that stricter semantics belongs to
  * the DataModel provider).
  */
 internal object MethodTraits {
 
-    fun ofDeclared(name: String, descriptor: String, isStatic: Boolean): Set<MethodTrait> {
+    fun ofDeclared(name: String, descriptor: String, access: Int): Set<MethodTrait> {
         val traits = sortedSetOf<MethodTrait>()
         traits += shape(name, descriptor)
-        if (isStatic) traits += MethodTrait.STATIC
+        if (access and ACC_STATIC != 0) traits += MethodTrait.STATIC
+        if (isEntryPoint(name, descriptor, access)) traits += MethodTrait.ENTRY_POINT
         return traits
     }
 
-    /** Call records never carry [MethodTrait.STATIC]: static dispatch is the CALLS_STATIC edge. */
+    fun isEntryPoint(name: String, descriptor: String, access: Int): Boolean =
+        name == "main" && descriptor == "([Ljava/lang/String;)V" &&
+            access and (ACC_PUBLIC or ACC_STATIC) == (ACC_PUBLIC or ACC_STATIC)
+
+    /** Call records carry the shape traits shared with declarations. */
     fun ofCall(name: String, descriptor: String): Set<MethodTrait> = shape(name, descriptor)
 
-    private fun shape(name: String, descriptor: String): Set<MethodTrait> {
+    private fun shape(name: String, descriptor: String): Set<MethodTrait> =
+        ofCall(DescriptorParser.parseMethod(name, descriptor))
+
+    fun ofCall(sig: MethodSignature): Set<MethodTrait> {
+        val name = sig.name
         val traits = sortedSetOf<MethodTrait>()
         if (name == "<init>") {
             traits += MethodTrait.CONSTRUCTOR
             return traits
         }
-        val sig = DescriptorParser.parseMethod(name, descriptor)
         val voidReturn = sig.returnType == TypeRef.Primitive(PrimitiveKind.VOID)
         val boolReturn = sig.returnType == TypeRef.Primitive(PrimitiveKind.BOOLEAN)
         val isGetter = (

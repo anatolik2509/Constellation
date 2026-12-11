@@ -45,6 +45,17 @@ class GraphQueryTest {
     }
 
     @Test
+    fun `enum category takes precedence over its data model trait`() {
+        val status = node(
+            "com.foo.Status", ClassKind.ENUM, origin = ClassOrigin.Project("m", "main"),
+            traits = listOf(DataModel(DataModel.CarrierKind.ENUM, emptyList())),
+        )
+
+        assertTrue(GraphQuery.parse("kinds=ENUM").nodes.test(status))
+        assertTrue(!GraphQuery.parse("kinds=DATA,CLASS").nodes.test(status))
+    }
+
+    @Test
     fun `edges parameter accepts CALLS_STATIC`() {
         val (_, edges) = GraphQuery.parse("edges=CALLS_STATIC")
         assertTrue(edges.test(Edge("a", "b", Relation.CALLS_STATIC)))

@@ -9,24 +9,37 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.system.exitProcess
 
-/**
- * Dev-only dogfood entry — NOT the supported way to run the tool (that is the
- * Gradle plugin). Takes compiled-classes directories shaped
- * `.../<module>/build/classes/<lang>/<source-set>` and serves the graph.
- */
+/** Experimental CLI for analyzing compiled classes and serving the graph. */
 fun main(args: Array<String>) {
     val port = args.firstOrNull { it.startsWith("--port=") }?.removePrefix("--port=")?.toIntOrNull() ?: 8080
     val noBrowser = "--no-browser" in args
 
-    val roots = args.asSequence()
-        .filter { !it.startsWith("--") }
-        .map { Path.of(it).toAbsolutePath().normalize() }
-        .filter { Files.isDirectory(it) }
-        .mapNotNull { dir -> rootOf(dir) }
-        .toList()
+    val explicitDirs = args.filterNot { it.startsWith("--") }
+    val project = args.firstOrNull { it.startsWith("--project=") }?.substringAfter('=')
+    val roots = try {
+        require(project == null || explicitDirs.isEmpty()) { "Use --project or explicit class directories." }
+        if (project != null) {
+            require(project.isNotBlank()) { "Supply a path as --project=<dir>." }
+            ProjectClassRoots.discover(
+                Path.of(project).toAbsolutePath().normalize(),
+                args.firstOrNull { it.startsWith("--build-tool=") }?.substringAfter('='),
+                "--include-tests" in args,
+            )
+        } else {
+            explicitDirs.map { Path.of(it).toAbsolutePath().normalize() }
+                .filter { Files.isDirectory(it) }
+                .mapNotNull(::rootOf)
+        }
+    } catch (e: Exception) {
+        System.err.println("Constellation: ${e.message}")
+        exitProcess(2)
+    }
 
     if (roots.isEmpty()) {
-        System.err.println("Usage (dev): devMain <module-classes-dir>... [--port=N] [--no-browser]")
+        System.err.println(
+            "Usage: webui <module-classes-dir>... | --project=<dir> " +
+                "[--build-tool=gradle|maven] [--include-tests] [--port=N] [--no-browser]",
+        )
         exitProcess(2)
     }
 

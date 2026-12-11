@@ -1,9 +1,17 @@
 package org.example.constellation.core.api.model
 
+/**
+ * A directed relationship between two types.
+ *
+ * @property from [Node.id] of the calling, extending, or implementing type.
+ * @property to [Node.id] of the called type, supertype, or implemented interface.
+ * @property type Relationship between the endpoints.
+ * @property methods Distinct target method signatures with traits on call edges.
+ * Structural edges have an empty list.
+ */
 data class Edge(
     val from: String,
     val to: String,
     val type: Relation,
-    /** Called methods with their traits; present on call edges only. */
     val methods: List<MethodInfo> = emptyList(),
 )

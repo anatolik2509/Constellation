@@ -3,6 +3,9 @@ package org.example.constellation.webui.server
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import org.example.constellation.core.api.model.CodeGraph
+import org.example.constellation.core.api.optics.ServiceOptics
+import org.example.constellation.core.api.model.MethodId
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.example.constellation.core.api.query.filter
 import org.example.constellation.core.api.query.filterCalls
 import java.net.InetSocketAddress
@@ -17,6 +20,21 @@ class ConstellationServer(private val graph: CodeGraph, port: Int = DEFAULT_PORT
 
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", port), 0)
     private val executor = Executors.newFixedThreadPool(4)
+
+    private val serviceJson by lazy {
+        val service = ServiceOptics().transform(graph)
+        fun method(id: MethodId) = mapOf("id" to id.render(), "owner" to id.owner, "signature" to id.signature.render())
+        ObjectMapper().writeValueAsString(mapOf(
+            "entries" to service.entries.map(::method),
+            "classes" to service.classes,
+            "edges" to service.edges.map { edge ->
+                mapOf("from" to edge.from, "to" to edge.to, "calls" to edge.calls.map { call ->
+                    mapOf("caller" to method(call.caller), "target" to method(call.target),
+                        "dispatch" to call.dispatch.name)
+                })
+            },
+        ))
+    }
 
     fun start(): URI {
         server.executor = executor
@@ -36,6 +54,7 @@ class ConstellationServer(private val graph: CodeGraph, port: Int = DEFAULT_PORT
             val path = exchange.requestURI.path ?: "/"
             when {
                 path == "/api/graph" -> handleGraph(exchange)
+                path == "/api/optics/service" -> respond(exchange, 200, "application/json", serviceJson)
                 path == "/api/meta" -> respond(exchange, 200, "application/json", GraphJson.meta(graph))
                 path.startsWith("/vendor/") -> static(exchange, path)
                 path == "/" || path.startsWith("/web/") || !path.contains("..") ->

@@ -1,10 +1,12 @@
 package org.example.constellation.core.api.traits
 
 /**
- * A trait a class carries. Open on purpose: this is the extension point for
- * third-party providers. Ids are immutable once shipped; payloads evolve
- * additively only.
+ * A classification attached to a graph node by a provider.
+ *
+ * Third-party providers can implement this interface and add their own payload.
+ * Keep published IDs stable and evolve payloads additively.
  */
 interface ClassTrait {
+    /** Stable identifier shared by all instances of this trait. */
     val id: TraitId
 }

@@ -10,8 +10,8 @@ import org.example.constellation.core.api.query.not
 
 /**
  * The UI's category palette: display categories mapped to core predicates.
- * Order is precedence for [of]: External beats Test beats Data beats the kinds —
- * a plain class in the test source set is a Test first. New providers surface
+ * [of] checks origin first, then Enum, Data, and the remaining kinds.
+ * New providers surface
  * generically through `traits` on nodes and the meta trait catalog.
  */
 object Categories {
@@ -21,6 +21,7 @@ object Categories {
     val entries: List<Entry> = listOf(
         Entry("EXTERNAL") { NodePredicates.external() },
         Entry("TEST") { NodePredicates.sourceSet("test") },
+        Entry("ENUM") { NodePredicates.kind(ClassKind.ENUM) },
         Entry("DATA") { NodePredicates.hasTrait(DataModel.ID) },
         Entry("CLASS") { NodePredicates.kind(ClassKind.CLASS) and !NodePredicates.hasTrait(DataModel.ID) },
         Entry("INTERFACE") { NodePredicates.kind(ClassKind.INTERFACE) },

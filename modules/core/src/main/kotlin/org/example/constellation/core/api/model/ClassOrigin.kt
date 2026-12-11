@@ -1,10 +1,16 @@
 package org.example.constellation.core.api.model
 
 /**
- * Where a class came from. Classes of the analyzed project know their module
- * and source set; everything else is a dependency class ([External]).
+ * Whether a type definition came from an analysis root or was inferred from a reference.
  */
 sealed interface ClassOrigin {
+    /**
+     * Definition supplied by an analysis root.
+     *
+     * @property module Module label supplied by the caller.
+     * @property sourceSet Source set label supplied by the caller.
+     */
     data class Project(val module: String, val sourceSet: String) : ClassOrigin
+    /** Referenced type without an included definition. */
     data object External : ClassOrigin
 }

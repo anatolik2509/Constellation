@@ -25,6 +25,10 @@ application {
     mainClass = "org.example.constellation.webui.DevMainKt"
 }
 
+tasks.named<JavaExec>("run") {
+    workingDir = rootProject.projectDir
+}
+
 tasks.test {
     useJUnitPlatform()
 }

@@ -47,7 +47,7 @@
     </section>
 
     <div class="panel-footer">
-      <label class="toggle" title="Nest nodes inside package containers">
+      <label id="packageGrouping" class="toggle" title="Nest nodes inside package containers">
         <input type="checkbox" id="groupByPackage" checked>
         <span class="name">Group by package <span class="hint">(click a container to collapse it)</span></span>
       </label>
@@ -58,7 +58,52 @@
     </div>
   </aside>
 
-  <main id="cy"></main>
+  <main id="workspace">
+    <header class="view-toolbar">
+      <div class="view-switch" role="group" aria-label="Graph view">
+        <button id="graphView" type="button" aria-pressed="true" aria-controls="cy">Graph</button>
+        <button id="listView" type="button" aria-pressed="false" aria-controls="classList">List</button>
+        <button id="serviceView" type="button" aria-pressed="false" aria-controls="servicePane">Service</button>
+      </div>
+      <input id="classSearch" type="search" aria-label="Search classes"
+             placeholder="Search classes, packages, modules…" autocomplete="off" hidden>
+    </header>
+    <div id="cy" aria-label="Class graph"></div>
+    <div id="servicePane" hidden>
+      <div class="service-filters" role="group" aria-label="Service filters">
+        <label class="toggle"><input id="serviceGroupByPackage" type="checkbox" checked> Group by package</label>
+        <label class="toggle"><input id="serviceHideExternal" type="checkbox"> Hide external classes</label>
+        <label class="toggle"><input id="serviceHideStandardLibrary" type="checkbox"> Hide standard library</label>
+      </div>
+      <p id="serviceStatus" role="status"></p>
+      <div id="serviceCanvas" aria-label="Service graph"></div>
+      <div id="serviceInteractions" aria-label="Service interactions"></div>
+    </div>
+    <div id="classList" hidden>
+      <div class="class-table-scroll">
+        <table class="class-table" aria-label="Analyzed classes">
+          <thead>
+            <tr>
+              <th scope="col">Class</th>
+              <th scope="col">Origin</th>
+              <th scope="col" class="number">Methods</th>
+              <th scope="col" class="number">Incoming</th>
+              <th scope="col" class="number">Outgoing</th>
+            </tr>
+          </thead>
+          <tbody id="classRows"></tbody>
+        </table>
+        <p id="classEmpty" class="class-empty" hidden></p>
+      </div>
+      <footer class="class-list-footer">
+        <span id="classCount" role="status"></span>
+        <div id="classPages" class="class-pages" hidden>
+          <button id="classPrev" type="button">Previous</button>
+          <button id="classNext" type="button">Next</button>
+        </div>
+      </footer>
+    </div>
+  </main>
 
   <aside id="sidebar" hidden></aside>
   <div id="empty" hidden></div>

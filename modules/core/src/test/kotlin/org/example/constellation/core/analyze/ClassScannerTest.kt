@@ -36,9 +36,9 @@ class ClassScannerTest {
 
     @Test
     fun `anonymous inner class pattern is excluded`() {
-        assertTrue(ProjectAnalyzer.isExcludedClassName("demo/DogService\$1"))
-        assertTrue(ProjectAnalyzer.isExcludedClassName("demo/MainKt\$main\$1"))
-        assertTrue(!ProjectAnalyzer.isExcludedClassName("demo/Outer\$Inner"))
-        assertTrue(!ProjectAnalyzer.isExcludedClassName("demo/Outer"))
+        assertTrue(BytecodeGraphBuilder.isExcludedClassName("demo/DogService\$1"))
+        assertTrue(BytecodeGraphBuilder.isExcludedClassName("demo/MainKt\$main\$1"))
+        assertTrue(!BytecodeGraphBuilder.isExcludedClassName("demo/Outer\$Inner"))
+        assertTrue(!BytecodeGraphBuilder.isExcludedClassName("demo/Outer"))
     }
 }

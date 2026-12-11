@@ -1,5 +1,6 @@
 package org.example.constellation.core.analyze
 
+import org.objectweb.asm.AnnotationVisitor
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.FieldVisitor
@@ -23,6 +24,7 @@ internal class ClassScanner {
     private class ScannerVisitor : ClassVisitor(Opcodes.ASM9) {
         private var name: String = ""
         private var access: Int = 0
+        private var hasKotlinMetadata = false
         private var superName: String? = null
         private var sourceFile: String? = null
         private var enclosingMethod: RawEnclosing? = null
@@ -31,10 +33,10 @@ internal class ClassScanner {
         private var innerSelfAccess: Int = 0
         private val interfaces = mutableListOf<String>()
         private val instanceFields = mutableListOf<String>()
+        private val executionFields = mutableListOf<RawFieldDeclaration>()
         private val staticFields = mutableListOf<RawField>()
         private val recordComponents = mutableListOf<String>()
         private val methods = mutableListOf<RawMethod>()
-        private val calls = mutableListOf<RawCall>()
 
         fun build() = RawClassInfo(
             name = name,
@@ -45,7 +47,8 @@ internal class ClassScanner {
             staticFields = staticFields.toList(),
             recordComponents = recordComponents.toList(),
             methods = methods.toList(),
-            calls = calls.toList(),
+            hasKotlinMetadata = hasKotlinMetadata,
+            executionFields = executionFields.toList(),
             sourceFile = sourceFile,
             enclosingMethod = enclosingMethod,
             nestHost = nestHost,
@@ -65,6 +68,11 @@ internal class ClassScanner {
             this.access = access
             this.superName = superName
             this.interfaces += interfaces
+        }
+
+        override fun visitAnnotation(descriptor: String, visible: Boolean): AnnotationVisitor? {
+            if (descriptor == "Lkotlin/Metadata;") hasKotlinMetadata = true
+            return null
         }
 
         override fun visitSource(source: String?, debug: String?) {
@@ -102,6 +110,9 @@ internal class ClassScanner {
             signature: String?,
             value: Any?,
         ): FieldVisitor? {
+            if (name != null && descriptor != null) {
+                executionFields += RawFieldDeclaration(name, descriptor, access and Opcodes.ACC_STATIC != 0)
+            }
             if (name != null && descriptor != null && access and Opcodes.ACC_SYNTHETIC == 0) {
                 if (access and Opcodes.ACC_STATIC == 0) {
                     instanceFields += name
@@ -120,7 +131,8 @@ internal class ClassScanner {
             exceptions: Array<out String>?,
         ): MethodVisitor? {
             if (name == null || descriptor == null) return null
-            methods += RawMethod(name, descriptor, access)
+            val method = RawMethod(name, descriptor, access)
+            methods += method
             return object : MethodVisitor(Opcodes.ASM9) {
                 override fun visitMethodInsn(
                     opcode: Int,
@@ -131,7 +143,17 @@ internal class ClassScanner {
                 ) {
                     // Array owners (`[Ljava/lang/Object;.clone`) have no class node.
                     if (!owner.startsWith("[")) {
-                        calls += RawCall(owner, name, descriptor, isStatic = opcode == Opcodes.INVOKESTATIC)
+                        method.operations += RawOperation.Call(owner, name, descriptor, opcode)
+                    }
+                }
+
+                override fun visitTypeInsn(opcode: Int, type: String) {
+                    if (opcode == Opcodes.NEW) method.operations += RawOperation.Allocate(type)
+                }
+
+                override fun visitFieldInsn(opcode: Int, owner: String, name: String, descriptor: String) {
+                    if (opcode == Opcodes.GETSTATIC || opcode == Opcodes.PUTSTATIC) {
+                        method.operations += RawOperation.StaticAccess(owner, name, descriptor, opcode == Opcodes.PUTSTATIC)
                     }
                 }
 
@@ -145,7 +167,13 @@ internal class ClassScanner {
                     if (bootstrapMethodHandle?.owner != LAMBDA_METAFACTORY) return
                     for (arg in bootstrapMethodArguments) {
                         if (arg !is Handle || !isMethodHandle(arg) || arg.owner.startsWith("[")) continue
-                        calls += RawCall(arg.owner, arg.name, arg.desc, isStatic = arg.tag == Opcodes.H_INVOKESTATIC)
+                        val opcode = when (arg.tag) {
+                            Opcodes.H_INVOKESTATIC -> Opcodes.INVOKESTATIC
+                            Opcodes.H_INVOKEINTERFACE -> Opcodes.INVOKEINTERFACE
+                            Opcodes.H_INVOKEVIRTUAL -> Opcodes.INVOKEVIRTUAL
+                            else -> Opcodes.INVOKESPECIAL
+                        }
+                        method.operations += RawOperation.Call(arg.owner, arg.name, arg.desc, opcode, reference = true)
                     }
                 }
             }
