@@ -1,7 +1,7 @@
-package org.example.constellation.core.api.traits
+package org.example.constellation.core.api.v1.traits
 
-import org.example.constellation.core.api.traits.spi.ClassContext
-import org.example.constellation.core.api.traits.spi.ClassTraitProvider
+import org.example.constellation.core.api.v1.traits.spi.ClassContext
+import org.example.constellation.core.api.v1.traits.spi.ClassTraitProvider
 
 /** Registered via META-INF/services in test resources — proves ServiceLoader discovery. */
 class TestFixtureProvider : ClassTraitProvider {

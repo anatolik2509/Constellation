@@ -1,6 +1,6 @@
 package org.example.constellation.core.analyze.internal
 
-import org.example.constellation.core.api.model.MethodTrait
+import org.example.constellation.core.api.v1.model.MethodTrait
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

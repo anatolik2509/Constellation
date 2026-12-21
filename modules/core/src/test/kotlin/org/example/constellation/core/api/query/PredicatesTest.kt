@@ -1,19 +1,19 @@
-package org.example.constellation.core.api.query
+package org.example.constellation.core.api.v1.query
 
-import org.example.constellation.core.api.model.ClassKind
-import org.example.constellation.core.api.model.ClassOrigin
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.model.Edge
-import org.example.constellation.core.api.model.GraphStats
-import org.example.constellation.core.api.model.MethodInfo
-import org.example.constellation.core.api.model.MethodSignature
-import org.example.constellation.core.api.model.MethodTrait
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.model.PrimitiveKind
-import org.example.constellation.core.api.model.Relation
-import org.example.constellation.core.api.model.TypeRef
-import org.example.constellation.core.api.traits.DataModel
-import org.example.constellation.core.api.traits.TraitId
+import org.example.constellation.core.api.v1.model.ClassKind
+import org.example.constellation.core.api.v1.model.ClassOrigin
+import org.example.constellation.core.api.v1.model.CodeGraph
+import org.example.constellation.core.api.v1.model.Edge
+import org.example.constellation.core.api.v1.model.GraphStats
+import org.example.constellation.core.api.v1.model.MethodInfo
+import org.example.constellation.core.api.v1.model.MethodSignature
+import org.example.constellation.core.api.v1.model.MethodTrait
+import org.example.constellation.core.api.v1.model.Node
+import org.example.constellation.core.api.v1.model.PrimitiveKind
+import org.example.constellation.core.api.v1.model.Relation
+import org.example.constellation.core.api.v1.model.TypeRef
+import org.example.constellation.core.api.v1.traits.DataModel
+import org.example.constellation.core.api.v1.traits.TraitId
 import org.example.constellation.core.query.PackageMatcher
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -27,7 +27,7 @@ class PredicatesTest {
         kind: ClassKind = ClassKind.CLASS,
         origin: ClassOrigin = ClassOrigin.Project("app", "main"),
         pkg: String = "",
-        traits: List<org.example.constellation.core.api.traits.ClassTrait> = emptyList(),
+        traits: List<org.example.constellation.core.api.v1.traits.ClassTrait> = emptyList(),
     ) = Node(
         id = id, kind = kind, origin = origin, pkg = pkg,
         simpleName = id.substringAfterLast('.'), sourceFile = null,

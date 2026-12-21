@@ -1,6 +1,5 @@
 plugins {
     kotlin("jvm")
-    application
 }
 
 repositories {
@@ -18,15 +17,6 @@ dependencies {
 
 kotlin {
     jvmToolchain(21)
-}
-
-application {
-    // Dev-only dogfood entry; the supported entry point is the Gradle plugin (modules/gradle-plugin).
-    mainClass = "org.example.constellation.webui.DevMainKt"
-}
-
-tasks.named<JavaExec>("run") {
-    workingDir = rootProject.projectDir
 }
 
 tasks.test {

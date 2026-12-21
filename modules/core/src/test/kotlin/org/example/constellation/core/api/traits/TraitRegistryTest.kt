@@ -1,9 +1,9 @@
-package org.example.constellation.core.api.traits
+package org.example.constellation.core.api.v1.traits
 
-import org.example.constellation.core.api.AnalysisRequest
-import org.example.constellation.core.api.ClassRoot
+import org.example.constellation.core.api.v1.AnalysisRequest
+import org.example.constellation.core.api.v1.ClassRoot
 import org.example.constellation.core.analyze.FixtureCompiler
-import org.example.constellation.core.api.ProjectAnalyzer
+import org.example.constellation.core.api.v1.ProjectAnalyzer
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files

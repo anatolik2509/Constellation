@@ -1,36 +1,36 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.AnalysisRequest
-import org.example.constellation.core.api.ClassRoot
+import org.example.constellation.core.api.v1.AnalysisRequest
+import org.example.constellation.core.api.v1.ClassRoot
 import org.example.constellation.core.analyze.internal.DescriptorParser
 import org.example.constellation.core.analyze.internal.MethodTraits
-import org.example.constellation.core.api.model.ClassKind
-import org.example.constellation.core.api.model.ClassOrigin
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.model.Edge
-import org.example.constellation.core.api.model.ExecutionIndex
-import org.example.constellation.core.api.model.ExecutionOperation
-import org.example.constellation.core.api.model.ExecutionType
-import org.example.constellation.core.api.model.GraphStats
-import org.example.constellation.core.api.model.MethodInfo
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.model.ParseError
-import org.example.constellation.core.api.model.Relation
-import org.example.constellation.core.api.traits.spi.ClassContext
-import org.example.constellation.core.api.traits.TraitRegistry
+import org.example.constellation.core.api.v1.model.ClassKind
+import org.example.constellation.core.api.v1.model.ClassOrigin
+import org.example.constellation.core.api.v1.model.CodeGraph
+import org.example.constellation.core.api.v1.model.Edge
+import org.example.constellation.core.api.v1.model.ExecutionIndex
+import org.example.constellation.core.api.v1.model.ExecutionOperation
+import org.example.constellation.core.api.v1.model.ExecutionType
+import org.example.constellation.core.api.v1.model.GraphStats
+import org.example.constellation.core.api.v1.model.MethodInfo
+import org.example.constellation.core.api.v1.model.Node
+import org.example.constellation.core.api.v1.model.ParseError
+import org.example.constellation.core.api.v1.model.Relation
+import org.example.constellation.core.api.v1.traits.spi.ClassContext
+import org.example.constellation.core.api.v1.traits.TraitRegistry
 import org.example.constellation.core.util.Names
 
 /** Translates JVM class files into the code graph model. */
 internal class BytecodeGraphBuilder {
 
-    fun analyze(request: AnalysisRequest): CodeGraph {
+    fun analyze(request: AnalysisRequest): org.example.constellation.core.api.v1.model.CodeGraph {
         val scanner = ClassScanner()
         val analyzed = LinkedHashMap<String, ScannedClass>()
         val executionClasses = linkedMapOf<String, RawClassInfo>()
         val excluded = LinkedHashMap<String, RawClassInfo>()
         var skippedSynthetic = 0
         var duplicatesSkipped = 0
-        val parseErrors = mutableListOf<ParseError>()
+        val parseErrors = mutableListOf<org.example.constellation.core.api.v1.model.ParseError>()
 
         for (entry in ClassFileProvider(request.roots).entries()) {
             val info = try {

@@ -1,12 +1,12 @@
-package org.example.constellation.core.api.traits
+package org.example.constellation.core.api.v1.traits
 
-import org.example.constellation.core.api.AnalysisRequest
-import org.example.constellation.core.api.ClassRoot
+import org.example.constellation.core.api.v1.AnalysisRequest
+import org.example.constellation.core.api.v1.ClassRoot
 import org.example.constellation.core.analyze.FixtureCompiler
-import org.example.constellation.core.api.ProjectAnalyzer
+import org.example.constellation.core.api.v1.ProjectAnalyzer
 import org.example.constellation.core.analyze.RICH_FIXTURE
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.model.Node
+import org.example.constellation.core.api.v1.model.CodeGraph
+import org.example.constellation.core.api.v1.model.Node
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -87,8 +87,8 @@ class StaticComponentTest {
         assertNull(staticComponent(n))
         // it is still a data model
         assertEquals(
-            org.example.constellation.core.api.traits.DataModel.CarrierKind.JAVA_RECORD,
-            n.traits.filterIsInstance<org.example.constellation.core.api.traits.DataModel>().first().carrier,
+            org.example.constellation.core.api.v1.traits.DataModel.CarrierKind.JAVA_RECORD,
+            n.traits.filterIsInstance<org.example.constellation.core.api.v1.traits.DataModel>().first().carrier,
         )
     }
 

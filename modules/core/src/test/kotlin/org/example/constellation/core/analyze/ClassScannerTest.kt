@@ -1,8 +1,8 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.AnalysisRequest
-import org.example.constellation.core.api.ClassRoot
-import org.example.constellation.core.api.ProjectAnalyzer
+import org.example.constellation.core.api.v1.AnalysisRequest
+import org.example.constellation.core.api.v1.ClassRoot
+import org.example.constellation.core.api.v1.ProjectAnalyzer
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

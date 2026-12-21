@@ -5,9 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Что это
 
 Constellation — просмотр Java/Kotlin кода в виде графа-«созвездия»: классы — вершины,
-связи — рёбра. Анализ идёт по скомпилированному байткоду (ASM). Поддерживаемый вход —
-Gradle-плагин `org.example.constellation` (задача `constellation` в целевом проекте);
-`DevMain` в webui — только внутренний догфуд, не поддерживаемый вход.
+связи — рёбра. Анализ идёт по скомпилированному байткоду (ASM). Точки входа —
+Gradle-плагин `org.example.constellation` (задача `constellation` в целевом проекте)
+и автономный CLI для Gradle- и Maven-проектов.
 
 ## Команды
 
@@ -18,10 +18,10 @@ Gradle-плагин `org.example.constellation` (задача `constellation` в
 ./gradlew :core:test --tests "org.example.constellation.core.api.query.PredicatesTest"   # один тест-класс
 ```
 
-Догфуд на самом репозитории (сначала нужна компиляция — `./gradlew classes`):
+Догфуд на самом репозитории:
 
 ```bash
-./gradlew :webui:run --args="$PWD/modules/core/build/classes/kotlin/main $PWD/modules/webui/build/classes/kotlin/main"
+./startup.sh --no-browser
 ```
 
 Headless-скриншот UI (работает только потому, что первая раскладка идёт с
@@ -35,9 +35,9 @@ Toolchain: Kotlin 2.4.20, Gradle wrapper 9.6, JVM toolchain 21.
 
 ## Архитектура
 
-Три модуля: физически в `modules/`, Gradle-пути `:core`, `:webui`, `:gradle-plugin`
+Четыре модуля: физически в `modules/`, Gradle-пути `:core`, `:webui`, `:gradle-plugin`, `:cli`
 (маппинг в `settings.gradle.kts`). Зависимости строго в одну сторону:
-`gradle-plugin → webui → core`.
+`gradle-plugin → webui → core` и `cli → webui → core`.
 
 ### core — закрытая модель кода, не знает про UI/HTTP/Gradle
 
@@ -46,7 +46,7 @@ Toolchain: Kotlin 2.4.20, Gradle wrapper 9.6, JVM toolchain 21.
 
 - `api/` — точка входа анализа: `ProjectAnalyzer().analyze(AnalysisRequest(roots,
   registry))`. `ClassRoot` несёт метки module/source set от вызывающего (плагин
-  знает их из Gradle; path-sniffing только в dev-входе `DevMain`). Классы `Foo$bar$1`
+  знает их из Gradle, CLI запрашивает их у системы сборки или выводит из переданных путей). Классы `Foo$bar$1`
   (лямбды, анонимные объекты) не становятся вершинами — их call-рёбра
   атрибутируются enclosing-классу через `EnclosingMethod` (`resolveOwners`).
 - `api/model/` — замкнутая модель: `Node`, `Edge`, `CodeGraph`. Всё отсортировано по

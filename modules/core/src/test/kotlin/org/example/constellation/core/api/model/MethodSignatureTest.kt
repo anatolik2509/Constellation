@@ -1,4 +1,4 @@
-package org.example.constellation.core.api.model
+package org.example.constellation.core.api.v1.model
 
 import org.example.constellation.core.analyze.internal.DescriptorParser
 import org.junit.jupiter.api.Assertions.assertEquals

@@ -1,6 +1,6 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.ClassRoot
+import org.example.constellation.core.api.v1.ClassRoot
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Collectors

@@ -2,7 +2,7 @@ package org.example.constellation.core.analyze
 
 import org.example.constellation.core.analyze.internal.DescriptorParser
 import org.example.constellation.core.analyze.internal.MethodTraits
-import org.example.constellation.core.api.model.*
+import org.example.constellation.core.api.v1.model.*
 import org.example.constellation.core.util.Names
 import org.objectweb.asm.Opcodes.*
 

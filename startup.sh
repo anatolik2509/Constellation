@@ -2,18 +2,15 @@
 set -euo pipefail
 
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+"$project_dir/gradlew" -p "$project_dir" :cli:installDist
 has_input=false
 for arg in "$@"; do
-    if [[ "$arg" == --project=* || "$arg" != --* ]]; then
+    if [[ "$arg" == --project=* || "$arg" != -* ]]; then
         has_input=true
         break
     fi
 done
-
 if [[ "$has_input" == false ]]; then
-    set -- "$project_dir/modules/core/build/classes/kotlin/main" \
-        "$project_dir/modules/webui/build/classes/kotlin/main" "$@"
+    set -- "--project=$project_dir" "$@"
 fi
-
-"$project_dir/gradlew" -p "$project_dir" :webui:installDist
-exec "$project_dir/modules/webui/build/install/webui/bin/webui" "$@"
+exec "$project_dir/modules/cli/build/install/constellation/bin/constellation" "$@"

@@ -1,18 +1,17 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.AnalysisRequest
-import org.example.constellation.core.api.ClassRoot
-import org.example.constellation.core.api.ProjectAnalyzer
-import org.example.constellation.core.api.query.filterCalls
-import org.example.constellation.core.api.traits.DataModel
+import org.example.constellation.core.api.v1.AnalysisRequest
+import org.example.constellation.core.api.v1.ClassRoot
+import org.example.constellation.core.api.v1.ProjectAnalyzer
+import org.example.constellation.core.api.v1.query.filterCalls
 
-import org.example.constellation.core.api.model.ClassKind
-import org.example.constellation.core.api.model.ClassOrigin
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.model.Edge
-import org.example.constellation.core.api.model.MethodTrait
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.model.Relation
+import org.example.constellation.core.api.v1.model.ClassKind
+import org.example.constellation.core.api.v1.model.ClassOrigin
+import org.example.constellation.core.api.v1.model.CodeGraph
+import org.example.constellation.core.api.v1.model.Edge
+import org.example.constellation.core.api.v1.model.MethodTrait
+import org.example.constellation.core.api.v1.model.Node
+import org.example.constellation.core.api.v1.model.Relation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -259,7 +258,7 @@ class ProjectAnalyzerTest {
             class OtherOnly {}
         """.trimIndent())).outDir
         val graph = analyze(ClassRoot(output.resolve("demo"), "fixture", "main"))
-        val service = org.example.constellation.core.api.optics.ServiceOptics().transform(graph)
+        val service = org.example.constellation.core.api.v1.optics.ServiceOptics().transform(graph)
         val byRoot = service.allocations.groupBy { it.entry.owner }
         assertEquals(setOf("demo.Launch", "demo.Other"), byRoot.keys)
         assertEquals(
@@ -270,12 +269,12 @@ class ProjectAnalyzerTest {
         val path = byRoot.getValue("demo.Launch").single { it.createdClass == "demo.FromWorker" }
         assertEquals(listOf("main", "helper", "run"), path.chain.map { it.signature.name })
 
-        val withoutStdlib = org.example.constellation.core.api.optics.ServiceOptics(excludeStandardLibrary = true)
+        val withoutStdlib = org.example.constellation.core.api.v1.optics.ServiceOptics(excludeStandardLibrary = true)
             .transform(graph)
         assertTrue(withoutStdlib.classes.any { it.name == "deps.Library" })
         assertTrue(withoutStdlib.allocations.none { it.createdClass == "java.util.ArrayList" })
 
-        val internalOnly = org.example.constellation.core.api.optics.ServiceOptics(excludeExternal = true)
+        val internalOnly = org.example.constellation.core.api.v1.optics.ServiceOptics(excludeExternal = true)
             .transform(graph)
         assertEquals(service.entries, internalOnly.entries)
         assertTrue(path in internalOnly.allocations)
@@ -306,7 +305,7 @@ class ProjectAnalyzerTest {
         }
 
         val graph = analyze(ClassRoot(root, "fixture", "main"))
-        val service = org.example.constellation.core.api.optics.ServiceOptics().transform(graph)
+        val service = org.example.constellation.core.api.v1.optics.ServiceOptics().transform(graph)
         assertEquals(
             setOf("ServiceProductFixture", "ServiceStaticProductFixture"),
             service.classes.map { it.name.substringAfterLast('.') }.toSet(),
