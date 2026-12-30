@@ -1,29 +1,29 @@
 package org.example.constellation.webui.server
 
-import org.example.constellation.core.api.model.ClassKind
-import org.example.constellation.core.api.model.ClassOrigin
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.model.Edge
-import org.example.constellation.core.api.model.GraphStats
-import org.example.constellation.core.api.model.MethodInfo
-import org.example.constellation.core.api.model.MethodSignature
-import org.example.constellation.core.api.model.MethodTrait
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.model.PrimitiveKind
-import org.example.constellation.core.api.model.Relation
-import org.example.constellation.core.api.model.TypeRef
-import org.example.constellation.core.api.traits.DataModel
-import org.example.constellation.core.api.query.NodePredicates
-import org.example.constellation.core.api.query.and
-import org.example.constellation.core.api.query.filter
-import org.example.constellation.core.api.query.not
+import org.example.constellation.core.api.v2.model.ClassKind
+import org.example.constellation.core.api.v2.model.ClassOrigin
+import org.example.constellation.core.api.v2.model.ClassGraph
+import org.example.constellation.core.api.v2.model.Edge
+import org.example.constellation.core.api.v2.model.GraphStats
+import org.example.constellation.core.api.v2.model.MethodInfo
+import org.example.constellation.core.api.v2.model.MethodSignature
+import org.example.constellation.core.api.v2.model.MethodTrait
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.model.PrimitiveKind
+import org.example.constellation.core.api.v2.model.Relation
+import org.example.constellation.core.api.v2.model.TypeRef
+import org.example.constellation.core.api.v2.traits.DataModel
+import org.example.constellation.core.api.v2.query.NodePredicates
+import org.example.constellation.core.api.v2.query.and
+import org.example.constellation.core.api.v2.query.filter
+import org.example.constellation.core.api.v2.query.not
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class GraphJsonTest {
 
-    private fun tinyGraph(): CodeGraph {
+    private fun tinyGraph(): ClassGraph {
         val nodes = listOf(
             Node(
                 "demo.Foo", ClassKind.CLASS,
@@ -72,7 +72,7 @@ class GraphJsonTest {
                 ),
             ),
         )
-        return CodeGraph(nodes, edges, GraphStats(3, 0, 0, emptyList(), listOf("/tmp/x")))
+        return ClassGraph(nodes, edges, GraphStats(3, 0, 0, emptyList(), listOf("/tmp/x")))
     }
 
     @Test
@@ -112,7 +112,7 @@ class GraphJsonTest {
             origin = ClassOrigin.Project("m", "main"),
             pkg = "demo", simpleName = "Quote\"Back\\slash", sourceFile = "Класс.kt",
         )
-        val json = GraphJson.graph(CodeGraph(listOf(weird), emptyList(), tinyGraph().stats))
+        val json = GraphJson.graph(ClassGraph(listOf(weird), emptyList(), tinyGraph().stats))
         val parsed = com.fasterxml.jackson.databind.ObjectMapper().readTree(json)
         assertEquals("demo.Quote\"Back\\slash", parsed["nodes"][0]["id"].asText())
         assertEquals("Класс.kt", parsed["nodes"][0]["sourceFile"].asText())

@@ -1,27 +1,16 @@
 package org.example.constellation.core.analyze.internal
 
-import org.example.constellation.core.api.v1.model.MethodSignature
-import org.example.constellation.core.api.v1.model.PrimitiveKind
-import org.example.constellation.core.api.v1.model.TypeRef
+import org.example.constellation.core.api.v2.model.MethodSignature
+import org.example.constellation.core.api.v2.model.PrimitiveKind
+import org.example.constellation.core.api.v2.model.TypeRef
 
 /**
  * Parses raw JVM method descriptors (`(Ljava/lang/String;[I)V`) into
- * [MethodSignature]s. The last place in the codebase where descriptors exist —
- * nothing parsed here may leave the analyzer as a descriptor.
+ * [MethodSignature]s for display and service navigation.
  */
 internal object DescriptorParser {
 
-    private val PRIMITIVES = mapOf(
-        'B' to PrimitiveKind.BYTE,
-        'C' to PrimitiveKind.CHAR,
-        'D' to PrimitiveKind.DOUBLE,
-        'F' to PrimitiveKind.FLOAT,
-        'I' to PrimitiveKind.INT,
-        'J' to PrimitiveKind.LONG,
-        'S' to PrimitiveKind.SHORT,
-        'V' to PrimitiveKind.VOID,
-        'Z' to PrimitiveKind.BOOLEAN,
-    )
+    private val PRIMITIVES = PrimitiveKind.entries.associateBy { it.descriptor.single() }
 
     fun parseMethod(name: String, descriptor: String): MethodSignature {
         val close = descriptor.lastIndexOf(')')

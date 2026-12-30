@@ -1,12 +1,14 @@
 package org.example.constellation.webui.server
 
-import org.example.constellation.core.api.model.ClassKind
-import org.example.constellation.core.api.model.ClassOrigin
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.model.Edge
-import org.example.constellation.core.api.model.GraphStats
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.model.Relation
+import org.example.constellation.core.api.v2.model.ClassKind
+import org.example.constellation.core.api.v2.model.ClassOrigin
+import org.example.constellation.core.api.v2.model.ClassGraph
+import org.example.constellation.core.api.v2.model.AnalyzedGraph
+import org.example.constellation.core.api.v2.model.ExecutionIndex
+import org.example.constellation.core.api.v2.model.Edge
+import org.example.constellation.core.api.v2.model.GraphStats
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.model.Relation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -17,7 +19,7 @@ import java.net.http.HttpResponse
 
 class ConstellationServerSmokeTest {
 
-    private val graph: CodeGraph = CodeGraph(
+    private val graph: ClassGraph = ClassGraph(
         nodes = listOf(
             node("demo.Foo", ClassOrigin.Project("app", "main")),
             node("demo.Bar", ClassOrigin.Project("app", "main")),
@@ -36,7 +38,7 @@ class ConstellationServerSmokeTest {
     @Test
     fun `serves page, api and filters, and rejects bad queries`() {
         // Ephemeral port: the default 8080 may be taken by anything on the machine.
-        val server = ConstellationServer(graph, 0)
+        val server = ConstellationServer(AnalyzedGraph(emptyList(), emptyList(), graph, ExecutionIndex()), 0)
         val uri = server.start()
         try {
             HttpClient.newHttpClient().use { client ->

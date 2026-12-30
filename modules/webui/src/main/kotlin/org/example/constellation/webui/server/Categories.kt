@@ -1,12 +1,12 @@
 package org.example.constellation.webui.server
 
-import org.example.constellation.core.api.model.ClassKind
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.traits.DataModel
-import org.example.constellation.core.api.query.NodePredicate
-import org.example.constellation.core.api.query.NodePredicates
-import org.example.constellation.core.api.query.and
-import org.example.constellation.core.api.query.not
+import org.example.constellation.core.api.v2.model.ClassKind
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.traits.DataModel
+import org.example.constellation.core.api.v2.query.NodePredicate
+import org.example.constellation.core.api.v2.query.NodePredicates
+import org.example.constellation.core.api.v2.query.and
+import org.example.constellation.core.api.v2.query.not
 
 /**
  * The UI's category palette: display categories mapped to core predicates.

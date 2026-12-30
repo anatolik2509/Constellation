@@ -1,19 +1,19 @@
-package org.example.constellation.core.api.v1.query
+package org.example.constellation.core.api.v2.query
 
-import org.example.constellation.core.api.v1.model.ClassKind
-import org.example.constellation.core.api.v1.model.ClassOrigin
-import org.example.constellation.core.api.v1.model.CodeGraph
-import org.example.constellation.core.api.v1.model.Edge
-import org.example.constellation.core.api.v1.model.GraphStats
-import org.example.constellation.core.api.v1.model.MethodInfo
-import org.example.constellation.core.api.v1.model.MethodSignature
-import org.example.constellation.core.api.v1.model.MethodTrait
-import org.example.constellation.core.api.v1.model.Node
-import org.example.constellation.core.api.v1.model.PrimitiveKind
-import org.example.constellation.core.api.v1.model.Relation
-import org.example.constellation.core.api.v1.model.TypeRef
-import org.example.constellation.core.api.v1.traits.DataModel
-import org.example.constellation.core.api.v1.traits.TraitId
+import org.example.constellation.core.api.v2.model.ClassKind
+import org.example.constellation.core.api.v2.model.ClassOrigin
+import org.example.constellation.core.api.v2.model.ClassGraph
+import org.example.constellation.core.api.v2.model.Edge
+import org.example.constellation.core.api.v2.model.GraphStats
+import org.example.constellation.core.api.v2.model.MethodInfo
+import org.example.constellation.core.api.v2.model.MethodSignature
+import org.example.constellation.core.api.v2.model.MethodTrait
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.model.PrimitiveKind
+import org.example.constellation.core.api.v2.model.Relation
+import org.example.constellation.core.api.v2.model.TypeRef
+import org.example.constellation.core.api.v2.traits.DataModel
+import org.example.constellation.core.api.v2.traits.TraitId
 import org.example.constellation.core.query.PackageMatcher
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -27,7 +27,7 @@ class PredicatesTest {
         kind: ClassKind = ClassKind.CLASS,
         origin: ClassOrigin = ClassOrigin.Project("app", "main"),
         pkg: String = "",
-        traits: List<org.example.constellation.core.api.v1.traits.ClassTrait> = emptyList(),
+        traits: List<org.example.constellation.core.api.v2.traits.ClassTrait> = emptyList(),
     ) = Node(
         id = id, kind = kind, origin = origin, pkg = pkg,
         simpleName = id.substringAfterLast('.'), sourceFile = null,
@@ -37,7 +37,7 @@ class PredicatesTest {
         traits = traits,
     )
 
-    private fun graph(): CodeGraph {
+    private fun graph(): ClassGraph {
         val nodes = listOf(
             node("app.Service", pkg = "app"),
             node("app.Dto", pkg = "app", traits = listOf(DataModel(DataModel.CarrierKind.JAVA_BEAN, listOf("a")))),
@@ -52,7 +52,7 @@ class PredicatesTest {
             Edge("app.Service", "lib.Util", Relation.CALLS),
             Edge("app.Dto", "app.Api", Relation.EXTENDS),
         )
-        return CodeGraph(nodes, edges, GraphStats(5, 0, 0, emptyList(), emptyList()))
+        return ClassGraph(nodes, edges, GraphStats(5, 0, 0, emptyList(), emptyList()))
     }
 
     @Test
@@ -107,7 +107,7 @@ class PredicatesTest {
             setOf(MethodTrait.GETTER),
         )
         val plain = MethodInfo(MethodSignature("work", emptyList(), TypeRef.Primitive(PrimitiveKind.VOID)))
-        val graph = CodeGraph(
+        val graph = ClassGraph(
             nodes = listOf(
                 node("app.A", pkg = "app"),
                 node("app.B", pkg = "app"),

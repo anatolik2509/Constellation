@@ -1,11 +1,11 @@
 package org.example.constellation.core.traits.builtin
 
-import org.example.constellation.core.api.v1.traits.spi.ClassContext
-import org.example.constellation.core.api.v1.traits.ClassTrait
-import org.example.constellation.core.api.v1.traits.spi.ClassTraitProvider
-import org.example.constellation.core.api.v1.traits.DataModel
-import org.example.constellation.core.api.v1.traits.spi.MethodDecl
-import org.example.constellation.core.api.v1.traits.TraitId
+import org.example.constellation.core.api.v2.traits.spi.ClassContext
+import org.example.constellation.core.api.v2.traits.ClassTrait
+import org.example.constellation.core.api.v2.traits.spi.ClassTraitProvider
+import org.example.constellation.core.api.v2.traits.DataModel
+import org.example.constellation.core.api.v2.traits.spi.MethodDecl
+import org.example.constellation.core.api.v2.traits.TraitId
 
 /**
  * Built-in [DataModel] detection: the class is a value carrier rather than behavior.

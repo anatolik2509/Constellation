@@ -4,14 +4,16 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.fasterxml.jackson.databind.node.ObjectNode
-import org.example.constellation.core.api.model.ClassOrigin
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.model.Edge
-import org.example.constellation.core.api.model.MethodSignature
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.model.Relation
-import org.example.constellation.core.api.traits.ClassTrait
-import org.example.constellation.core.api.traits.DataModel
+import org.example.constellation.core.api.v2.model.ClassOrigin
+import org.example.constellation.core.api.v2.model.ClassGraph
+import org.example.constellation.core.api.v2.model.CodeGraph
+import org.example.constellation.core.api.v2.model.node.MethodId
+import org.example.constellation.core.api.v2.model.Edge
+import org.example.constellation.core.api.v2.model.MethodSignature
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.model.Relation
+import org.example.constellation.core.api.v2.traits.ClassTrait
+import org.example.constellation.core.api.v2.traits.DataModel
 
 /** Pure JSON rendering of the graph and its meta information. */
 object GraphJson {
@@ -22,19 +24,43 @@ object GraphJson {
     /** Provider display names, when the providers are on this classpath. */
     private val displayNames: Map<String, String> by lazy {
         runCatching {
-            org.example.constellation.core.api.traits.TraitRegistry.discover()
+            org.example.constellation.core.api.v2.traits.TraitRegistry.discover()
                 .all().associate { it.id.value to it.displayName }
         }.getOrDefault(emptyMap())
     }
 
-    fun graph(g: CodeGraph): String = mapper.writeValueAsString(
+    fun graph(g: ClassGraph): String = mapper.writeValueAsString(
         obj {
             putArray("nodes").addAll(g.nodes.map(::nodeJson))
             putArray("edges").addAll(g.edges.map(::edgeJson))
         },
     )
 
-    fun meta(g: CodeGraph): String = mapper.writeValueAsString(
+    /** Full method identities also describe targets outside the scanned classpath. */
+    fun methods(graph: CodeGraph): String {
+        fun id(method: MethodId) = obj {
+            put("owner", method.owner.classPath)
+            put("name", method.name)
+            put("descriptor", method.descriptor)
+        }
+        return mapper.writeValueAsString(obj {
+            val methods = putArray("methods")
+            for (method in graph.methods.values) {
+                methods.add(id(method.id).put("type", method.methodType.name))
+            }
+            val links = putArray("links")
+            for (link in graph.links) {
+                links.addObject().apply {
+                    set<ObjectNode>("source", id(link.source))
+                    set<ObjectNode>("target", id(link.target))
+                    put("kind", link.kind.name)
+                    putArray("labels").addAll(link.getLabels().map { json.textNode(it.name) })
+                }
+            }
+        })
+    }
+
+    fun meta(g: ClassGraph): String = mapper.writeValueAsString(
         obj {
             putArray("sources").addAll(g.stats.sources.map(json::textNode))
             put("analyzedClasses", g.stats.analyzedClasses)
@@ -43,7 +69,7 @@ object GraphJson {
             putArray("parseErrors").addAll(
                 g.stats.parseErrors.map { err ->
                     obj {
-                        put("origin", err.origin)
+                        put("origin", err.path)
                         put("message", err.message)
                     }
                 },
@@ -138,7 +164,7 @@ object GraphJson {
                 put("carrier", t.carrier.name)
                 putArray("components").addAll(t.components.map(json::textNode))
             }
-            is org.example.constellation.core.api.traits.StaticComponent -> put("carrier", t.carrier.name)
+            is org.example.constellation.core.api.v2.traits.StaticComponent -> put("carrier", t.carrier.name)
         }
     }
 
@@ -151,7 +177,7 @@ object GraphJson {
         }
     }
 
-    private fun methodRefJson(m: org.example.constellation.core.api.model.MethodInfo): JsonNode = obj {
+    private fun methodRefJson(m: org.example.constellation.core.api.v2.model.MethodInfo): JsonNode = obj {
         put("name", m.signature.name)
         put("display", m.render())
         putArray("traits").addAll(m.traits.sorted().map { json.textNode(it.name) })

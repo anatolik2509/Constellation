@@ -1,6 +1,8 @@
 package org.example.constellation.core.api.v2.model.node
 
+import org.example.constellation.core.analyze.internal.DescriptorParser
 import org.example.constellation.core.api.v2.model.Address
+import org.example.constellation.core.api.v2.model.MethodSignature
 import org.example.constellation.core.api.v2.model.data.DataType
 
 class MethodNode(
@@ -24,4 +26,10 @@ class MethodNode(
     }
 }
 
-data class MethodId(val owner: Address, val name: String, val descriptor: String)
+data class MethodId(val owner: Address, val name: String, val descriptor: String) {
+    internal constructor(owner: String, signature: MethodSignature) :
+        this(Address(owner), signature.name, signature.descriptor)
+
+    val signature: MethodSignature by lazy { DescriptorParser.parseMethod(name, descriptor) }
+    fun render(): String = "${owner.classPath}.${signature.renderFull()}"
+}

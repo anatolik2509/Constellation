@@ -1,8 +1,7 @@
 package org.example.constellation.cli
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
-import org.example.constellation.core.api.v1.ProjectAnalyzer
+import org.example.constellation.core.api.v2.ClassRoot
+import org.example.constellation.core.api.v2.ProjectAnalyzer
 import org.example.constellation.webui.server.ConstellationServer
 import java.awt.Desktop
 import java.nio.file.Files
@@ -69,9 +68,10 @@ fun main(args: Array<String>) {
         exitProcess(2)
     }
 
-    val graph = ProjectAnalyzer().analyze(AnalysisRequest(roots))
-    with(graph.stats) {
-        println("Analyzed $analyzedClasses classes — ${graph.edges.size} relations, ${parseErrors.size} parse errors")
+    val graph = ProjectAnalyzer().analyze(roots)
+    with(graph.classGraph.stats) {
+        println("Analyzed $analyzedClasses classes — ${graph.classGraph.edges.size} relations, ${parseErrors.size} parse errors")
+        println("Method graph: ${graph.methods.size} methods, ${graph.links.size} links")
         parseErrors.forEach { println("  parse error: $it") }
     }
 

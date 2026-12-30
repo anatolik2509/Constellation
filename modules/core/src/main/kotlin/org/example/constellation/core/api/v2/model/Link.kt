@@ -8,3 +8,6 @@ data class Link(val source: MethodId, val target: MethodId, val kind: Kind) : Wi
         CALL, OVERRIDE, IMPLEMENTATION
     }
 }
+
+/** invokestatic or a reference to a static method, including external targets. */
+object StaticCall : Label("STATIC")

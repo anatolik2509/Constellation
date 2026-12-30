@@ -1,8 +1,7 @@
 package org.example.constellation.plugin
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
-import org.example.constellation.core.api.v1.ProjectAnalyzer
+import org.example.constellation.core.api.v2.ClassRoot
+import org.example.constellation.core.api.v2.ProjectAnalyzer
 import org.example.constellation.webui.server.ConstellationServer
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
@@ -46,13 +45,13 @@ abstract class ConstellationTask : DefaultTask() {
             return
         }
 
-        val graph = ProjectAnalyzer().analyze(AnalysisRequest(roots))
-        with(graph.stats) {
+        val graph = ProjectAnalyzer().analyze(roots)
+        with(graph.classGraph.stats) {
             logger.lifecycle(
                 "constellation: analyzed $analyzedClasses classes from ${roots.size} root(s) — " +
-                    "${graph.edges.size} relations, ${parseErrors.size} parse errors",
+                    "${graph.classGraph.edges.size} relations, ${parseErrors.size} parse errors",
             )
-            parseErrors.forEach { logger.warn("parse error: ${it.origin}: ${it.message}") }
+            parseErrors.forEach { logger.warn("parse error: ${it.path}: ${it.message}") }
         }
 
         val server = ConstellationServer(graph, port.get())

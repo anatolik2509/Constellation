@@ -1,10 +1,10 @@
 package org.example.constellation.core.traits.builtin
 
-import org.example.constellation.core.api.v1.traits.spi.ClassContext
-import org.example.constellation.core.api.v1.traits.ClassTrait
-import org.example.constellation.core.api.v1.traits.spi.ClassTraitProvider
-import org.example.constellation.core.api.v1.traits.StaticComponent
-import org.example.constellation.core.api.v1.traits.TraitId
+import org.example.constellation.core.api.v2.traits.spi.ClassContext
+import org.example.constellation.core.api.v2.traits.ClassTrait
+import org.example.constellation.core.api.v2.traits.spi.ClassTraitProvider
+import org.example.constellation.core.api.v2.traits.StaticComponent
+import org.example.constellation.core.api.v2.traits.TraitId
 
 /**
  * Built-in [StaticComponent] detection. Carriers, by what the bytecode shows:

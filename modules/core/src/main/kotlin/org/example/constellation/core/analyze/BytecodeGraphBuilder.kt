@@ -1,87 +1,63 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
+import org.example.constellation.core.api.v2.ClassRoot
 import org.example.constellation.core.analyze.internal.DescriptorParser
 import org.example.constellation.core.analyze.internal.MethodTraits
-import org.example.constellation.core.api.v1.model.ClassKind
-import org.example.constellation.core.api.v1.model.ClassOrigin
-import org.example.constellation.core.api.v1.model.CodeGraph
-import org.example.constellation.core.api.v1.model.Edge
-import org.example.constellation.core.api.v1.model.ExecutionIndex
-import org.example.constellation.core.api.v1.model.ExecutionOperation
-import org.example.constellation.core.api.v1.model.ExecutionType
-import org.example.constellation.core.api.v1.model.GraphStats
-import org.example.constellation.core.api.v1.model.MethodInfo
-import org.example.constellation.core.api.v1.model.Node
-import org.example.constellation.core.api.v1.model.ParseError
-import org.example.constellation.core.api.v1.model.Relation
-import org.example.constellation.core.api.v1.traits.spi.ClassContext
-import org.example.constellation.core.api.v1.traits.TraitRegistry
+import org.example.constellation.core.api.v2.model.ClassKind
+import org.example.constellation.core.api.v2.model.ClassOrigin
+import org.example.constellation.core.api.v2.model.ClassGraph
+import org.example.constellation.core.api.v2.model.Edge
+import org.example.constellation.core.api.v2.model.Link
+import org.example.constellation.core.api.v2.model.StaticCall
+import org.example.constellation.core.api.v2.model.GraphStats
+import org.example.constellation.core.api.v2.model.MethodInfo
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.model.ScanError
+import org.example.constellation.core.api.v2.model.Relation
+import org.example.constellation.core.api.v2.traits.spi.ClassContext
+import org.example.constellation.core.api.v2.traits.TraitRegistry
 import org.example.constellation.core.util.Names
 
 /** Translates JVM class files into the code graph model. */
 internal class BytecodeGraphBuilder {
 
-    fun analyze(request: AnalysisRequest): org.example.constellation.core.api.v1.model.CodeGraph {
-        val scanner = ClassScanner()
-        val analyzed = LinkedHashMap<String, ScannedClass>()
-        val executionClasses = linkedMapOf<String, RawClassInfo>()
-        val excluded = LinkedHashMap<String, RawClassInfo>()
-        var skippedSynthetic = 0
-        var duplicatesSkipped = 0
-        val parseErrors = mutableListOf<org.example.constellation.core.api.v1.model.ParseError>()
-
-        for (entry in ClassFileProvider(request.roots).entries()) {
-            val info = try {
-                scanner.scan(entry.bytes)
-            } catch (e: RuntimeException) {
-                parseErrors += ParseError(entry.origin, e.message ?: e.javaClass.simpleName)
-                continue
-            }
-            executionClasses.putIfAbsent(info.name, info)
-            if (info.access and SYNTHETIC != 0 || isExcludedClassName(info.name)) {
-                skippedSynthetic++
-                if (isExcludedClassName(info.name)) excluded[info.name] = info
-                continue
-            }
-            if (analyzed.putIfAbsent(info.name, ScannedClass(info, entry.root)) != null) {
-                duplicatesSkipped++
-            }
+    fun build(
+        classes: Collection<RawClassInfo>,
+        origins: Map<String, ClassRoot>,
+        links: Collection<Link>,
+        registry: TraitRegistry,
+        roots: List<ClassRoot>,
+        parseErrors: List<ScanError>,
+        duplicates: Map<String, Int>,
+    ): ClassGraph {
+        val analyzed = linkedMapOf<String, RawClassInfo>()
+        val excluded = linkedMapOf<String, RawClassInfo>()
+        for (info in classes) {
+            if (isExcludedClassName(info.name)) excluded[info.name] = info
+            else if (info.access and SYNTHETIC == 0) analyzed[info.name] = info
         }
 
-        val nodes = sortedMapOf<String, Node>() // internal name -> Node
-        for (scanned in analyzed.values) {
-            nodes[scanned.info.name] = toNode(scanned, request.registry)
-        }
-
-        val execution = buildExecutionIndex(executionClasses.values)
-        val (edges, externals) = collectEdges(analyzed, excluded, execution)
-        for (external in externals) nodes[external] = toExternalNode(external)
-
-        return CodeGraph(
-            nodes = nodes.values.sortedBy { it.id },
+        val nodes = analyzed.values.map { toNode(it, origins.getValue(it.name), registry) }
+        val (edges, externals) = collectEdges(analyzed, excluded, links)
+        return ClassGraph(
+            nodes = (nodes + externals.map(::toExternalNode)).sortedBy { it.id },
             edges = edges,
-            execution = execution,
             stats = GraphStats(
                 analyzedClasses = analyzed.size,
-                skippedSynthetic = skippedSynthetic,
-                duplicatesSkipped = duplicatesSkipped,
+                skippedSynthetic = classes.size - analyzed.size + duplicates.filterKeys { it !in analyzed }.values.sum(),
+                duplicatesSkipped = analyzed.keys.sumOf { duplicates[it] ?: 0 },
                 parseErrors = parseErrors,
-                sources = request.roots.map { it.dir.toString() },
+                sources = roots.map { it.dir.toString() },
             ),
         )
     }
 
-    private class ScannedClass(val info: RawClassInfo, val root: ClassRoot)
-
-    private fun toNode(scanned: ScannedClass, registry: TraitRegistry): Node {
-        val info = scanned.info
+    private fun toNode(info: RawClassInfo, root: ClassRoot, registry: TraitRegistry): Node {
         val dotName = Names.toDotName(info.name)
         return Node(
             id = dotName,
             kind = kindOf(info),
-            origin = ClassOrigin.Project(module = scanned.root.module, sourceSet = scanned.root.sourceSet),
+            origin = ClassOrigin.Project(module = root.module, sourceSet = root.sourceSet),
             pkg = Names.pkgOf(dotName),
             simpleName = Names.simpleNameOf(dotName),
             sourceFile = info.sourceFile,
@@ -130,24 +106,24 @@ internal class BytecodeGraphBuilder {
 
     /** Finalized edges (dot names, sorted) plus the referenced-but-missing classes. */
     private fun collectEdges(
-        analyzed: Map<String, ScannedClass>,
+        analyzed: Map<String, RawClassInfo>,
         excluded: Map<String, RawClassInfo>,
-        execution: ExecutionIndex,
+        links: Collection<Link>,
     ): Pair<List<Edge>, Set<String>> {
         val collector = EdgeCollector(analyzed.keys)
 
-        for (scanned in analyzed.values) {
-            val info = scanned.info
+        for (info in analyzed.values) {
             info.superName?.let { collector.addSupertypeEdge(info.name, it) }
             collector.addTypeDeclarationEdges(info)
-            collector.addCalls(info.name, execution.types[Names.toDotName(info.name)])
         }
         // Digit-excluded bodies (Kotlin/Java lambdas-as-classes, anonymous objects) emit no
         // nodes, but their call edges belong to the enclosing class and must not be lost.
         val owners = resolveOwners(analyzed.keys, excluded)
-        for (info in excluded.values) {
-            val owner = owners[info.name] ?: continue
-            collector.addCalls(owner, execution.types[Names.toDotName(info.name)])
+        for (link in links) {
+            if (link.kind != Link.Kind.CALL) continue
+            val source = link.source.owner.classPath.replace('.', '/')
+            val caller = if (source in analyzed) source else owners[source] ?: continue
+            collector.addCall(caller, link)
         }
         return collector.build() to collector.referencedExternals
     }
@@ -185,18 +161,14 @@ internal class BytecodeGraphBuilder {
         }
 
         /** Aggregates method calls of [caller] per target class and dispatch, self-edges excluded. */
-        fun addCalls(caller: String, type: ExecutionType?) {
-            for (body in type?.methods?.values.orEmpty()) {
-                for (call in body.operations.filterIsInstance<ExecutionOperation.Call>()) {
-                    val target = call.target.owner.replace('.', '/')
-                    if (target == caller || isExcludedClassName(target)) continue
-                    val relation = if (call.dispatch.isStatic) Relation.CALLS_STATIC else Relation.CALLS
-                    val signature = call.target.signature
-                    callMethods.getOrPut(CallKey(caller, target, relation)) { methodSet() } +=
-                        MethodInfo(signature, MethodTraits.ofCall(signature))
-                    externalCandidate(target)
-                }
-            }
+        fun addCall(caller: String, link: Link) {
+            val target = link.target.owner.classPath.replace('.', '/')
+            if (target == caller || isExcludedClassName(target)) return
+            val relation = if (StaticCall in link.getLabels()) Relation.CALLS_STATIC else Relation.CALLS
+            val signature = link.target.signature
+            callMethods.getOrPut(CallKey(caller, target, relation)) { methodSet() } +=
+                MethodInfo(signature, MethodTraits.ofCall(signature))
+            externalCandidate(target)
         }
 
         fun build(): List<Edge> =

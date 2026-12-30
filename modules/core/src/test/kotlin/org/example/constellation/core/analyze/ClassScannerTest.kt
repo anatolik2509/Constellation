@@ -1,8 +1,7 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
-import org.example.constellation.core.api.v1.ProjectAnalyzer
+import org.example.constellation.core.api.v2.ClassRoot
+import org.example.constellation.core.api.v2.ProjectAnalyzer
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -29,7 +28,7 @@ class ClassScannerTest {
         Files.createDirectories(dir.resolve("synth"))
         Files.write(dir.resolve("synth/S.class"), cw.toByteArray())
 
-        val g = ProjectAnalyzer().analyze(AnalysisRequest(listOf(ClassRoot(dir, "fixture", "main"))))
+        val g = ProjectAnalyzer().analyze(listOf(ClassRoot(dir, "fixture", "main"))).classGraph
         assertTrue(g.nodes.isEmpty())
         assertEquals(1, g.stats.skippedSynthetic)
     }

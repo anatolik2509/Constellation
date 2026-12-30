@@ -1,7 +1,7 @@
 package org.example.constellation.cli
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.example.constellation.core.api.v1.ClassRoot
+import org.example.constellation.core.api.v2.ClassRoot
 import org.w3c.dom.Element
 import java.nio.file.Files
 import java.nio.file.Path

@@ -1,9 +1,8 @@
-package org.example.constellation.core.api.v1.traits
+package org.example.constellation.core.api.v2.traits
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
+import org.example.constellation.core.api.v2.ClassRoot
 import org.example.constellation.core.analyze.FixtureCompiler
-import org.example.constellation.core.api.v1.ProjectAnalyzer
+import org.example.constellation.core.api.v2.ProjectAnalyzer
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -27,11 +26,9 @@ class TraitRegistryTest {
             ),
         ).outDir
         val graph = ProjectAnalyzer().analyze(
-            AnalysisRequest(
-                listOf(ClassRoot(out, "fixture", "main")),
-                registry = TraitRegistry.defaults().also { it.register(EverythingProvider) },
-            ),
-        )
+            listOf(ClassRoot(out, "fixture", "main")),
+            registry = TraitRegistry.defaults().also { it.register(EverythingProvider) },
+        ).classGraph
 
         assertTrue(graph.nodes.first { it.id == "demo.A" }.traits.any { it.id.value == "test.everything" })
         assertTrue(graph.nodes.first { it.id == "other.B" }.traits.none { it.id.value == "test.everything" })

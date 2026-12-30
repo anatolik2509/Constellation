@@ -1,9 +1,10 @@
 package org.example.constellation.core.analyze
 
 import org.example.constellation.core.api.v2.model.Address
-import org.example.constellation.core.api.v2.model.CodeGraph
+import org.example.constellation.core.api.v2.model.ExecutionIndex
+import org.example.constellation.core.api.v2.model.ExecutionOperation
 import org.example.constellation.core.api.v2.model.Link
-import org.example.constellation.core.api.v2.model.ScanError
+import org.example.constellation.core.api.v2.model.StaticCall
 import org.example.constellation.core.api.v2.model.container.ClassContainer
 import org.example.constellation.core.api.v2.model.container.PackageContainer
 import org.example.constellation.core.api.v2.model.data.ArrayDataType
@@ -11,25 +12,39 @@ import org.example.constellation.core.api.v2.model.data.DataObject
 import org.example.constellation.core.api.v2.model.data.DataType
 import org.example.constellation.core.api.v2.model.data.PrimitiveDataType
 import org.example.constellation.core.api.v2.model.data.ReferenceDataType
-import org.example.constellation.core.api.v2.model.node.MethodId
 import org.example.constellation.core.api.v2.model.node.MethodNode
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
 
 internal class MethodGraphBuilder(private val classes: Map<String, RawClassInfo>) {
-    private val links = linkedSetOf<Link>()
     private val nested = classes.values.groupBy { info ->
         (info.innerOuterName ?: info.enclosingMethod?.owner)?.takeIf { it in classes }
     }
 
-    fun build(errors: List<ScanError>): CodeGraph {
+    fun build(execution: ExecutionIndex): Pair<PackageContainer, List<Link>> {
+        val links = linkedSetOf<Link>()
+        for ((caller, body) in execution.declarations) {
+            for (operation in body.operations) {
+                if (operation !is ExecutionOperation.Call) continue
+                val link = Link(caller, operation.target, Link.Kind.CALL)
+                if (operation.dispatch.isStatic) link.addLabel(StaticCall)
+                links.add(link)
+            }
+        }
+        // JVM overrides require an exact descriptor. Covariant returns are
+        // represented by the bridge method emitted by the compiler.
+        for ((child, parent) in execution.overrides) {
+            if (child.descriptor != parent.descriptor) continue
+            val contract = execution.types.getValue(parent.owner.classPath).isInterface
+            links.add(Link(child, parent, if (contract) Link.Kind.IMPLEMENTATION else Link.Kind.OVERRIDE))
+        }
         val root = Package("")
         for (info in nested[null].orEmpty()) {
             var pkg = root
             for (part in info.name.split('/').dropLast(1)) pkg = pkg.child(part)
             pkg.members.add(container(info))
         }
-        return CodeGraph(listOf(root.freeze()), links.toList(), errors)
+        return root.freeze() to links.toList()
     }
 
     private class Package(val name: String) {
@@ -46,34 +61,15 @@ internal class MethodGraphBuilder(private val classes: Map<String, RawClassInfo>
 
     private fun container(info: RawClassInfo): ClassContainer {
         val owner = address(info.name)
-        val ancestors = ancestorsOf(info)
         val methods = info.methods.map { method ->
             val signature = Type.getMethodType(method.descriptor)
-            val node = MethodNode(
+            MethodNode(
                 owner, method.name,
                 if (method.access and Opcodes.ACC_STATIC != 0) MethodNode.MethodType.STATIC
                 else MethodNode.MethodType.NON_STATIC,
                 signature.argumentTypes.map(::dataType),
                 signature.returnType.takeUnless { it.sort == Type.VOID }?.let(::dataType),
             )
-            for (op in method.operations) {
-                if (op is RawOperation.Call) {
-                    val target = MethodId(address(op.owner), op.name, op.descriptor)
-                    links.add(Link(node.id, target, Link.Kind.CALL))
-                }
-            }
-            if (method.isVirtual()) {
-                for (parent in ancestors) {
-                    val declaration = declarations[parent.name]?.get(method.name to method.descriptor) ?: continue
-                    if (declaration.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED) == 0 &&
-                        parent.name.substringBeforeLast('/', "") != info.name.substringBeforeLast('/', "")
-                    ) continue
-                    val kind = if (parent.access and Opcodes.ACC_INTERFACE != 0) Link.Kind.IMPLEMENTATION
-                        else Link.Kind.OVERRIDE
-                    links.add(Link(node.id, node.id.copy(owner = address(parent.name)), kind))
-                }
-            }
-            node
         }
         val fields = info.executionFields.map {
             DataObject(
@@ -82,28 +78,6 @@ internal class MethodGraphBuilder(private val classes: Map<String, RawClassInfo>
             )
         }
         return ClassContainer(owner, methods, nested[info.name].orEmpty().map(::container), fields)
-    }
-
-    private fun RawMethod.isVirtual() =
-        !name.startsWith('<') && access and (Opcodes.ACC_PRIVATE or Opcodes.ACC_STATIC) == 0
-
-    private val declarations = classes.mapValues { (_, info) ->
-        info.methods.filter { it.isVirtual() }.associateBy { it.name to it.descriptor }
-    }
-
-    private fun ancestorsOf(info: RawClassInfo): List<RawClassInfo> {
-        val visited = mutableSetOf(info.name)
-        val result = mutableListOf<RawClassInfo>()
-        fun visit(name: String) {
-            val parent = classes[name] ?: return
-            if (!visited.add(name)) return
-            result.add(parent)
-            parent.superName?.let(::visit)
-            parent.interfaces.forEach(::visit)
-        }
-        info.superName?.let(::visit)
-        info.interfaces.forEach(::visit)
-        return result
     }
 
     private fun address(internalName: String) = Address(internalName.replace('/', '.'))

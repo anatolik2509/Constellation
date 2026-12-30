@@ -2,6 +2,8 @@ package org.example.constellation.core.api.v2
 
 import org.example.constellation.core.api.v2.model.Address
 import org.example.constellation.core.api.v2.model.Link
+import org.example.constellation.core.api.v2.model.StaticCall
+import org.example.constellation.core.api.v2.model.Relation
 import org.example.constellation.core.api.v2.model.container.ClassContainer
 import org.example.constellation.core.api.v2.model.data.DataObject
 import org.example.constellation.core.api.v2.model.node.MethodId
@@ -53,6 +55,14 @@ class ProjectAnalyzerTest {
             graph.outgoing(run).toSet(),
         )
         assertEquals(4, graph.outgoing(run).size)
+        assertEquals(graph.methods.keys, graph.execution.declarations.keys)
+        assertEquals(graph.errors, graph.classGraph.stats.parseErrors)
+        val abs = graph.outgoing(run).single { it.target.name == "abs" }
+        assertTrue(StaticCall in abs.getLabels())
+        assertTrue(graph.classGraph.outgoing(owner.classPath).any {
+            it.to == abs.target.owner.classPath && it.type == Relation.CALLS_STATIC &&
+                it.methods.single().signature == abs.target.signature
+        })
         assertTrue(graph.links.filter { it.kind != Link.Kind.CALL }.all { it.source.name == "run" })
         val app = graph.roots.single().children.single().children.single()
         assertEquals(Address("sample.app"), app.address)

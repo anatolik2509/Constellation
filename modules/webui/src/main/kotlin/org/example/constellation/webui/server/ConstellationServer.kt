@@ -2,12 +2,12 @@ package org.example.constellation.webui.server
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import org.example.constellation.core.api.model.CodeGraph
-import org.example.constellation.core.api.optics.ServiceOptics
-import org.example.constellation.core.api.model.MethodId
+import org.example.constellation.core.api.v2.model.AnalyzedGraph
+import org.example.constellation.core.api.v2.optics.ServiceOptics
+import org.example.constellation.core.api.v2.model.node.MethodId
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.example.constellation.core.api.query.filter
-import org.example.constellation.core.api.query.filterCalls
+import org.example.constellation.core.api.v2.query.filter
+import org.example.constellation.core.api.v2.query.filterCalls
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.Executors
@@ -16,14 +16,14 @@ import java.util.concurrent.Executors
  * Serves the static page and the graph JSON API on the loopback interface.
  * Port 0 (the default) picks a free ephemeral port — the actual URI is returned by [start].
  */
-class ConstellationServer(private val graph: CodeGraph, port: Int = DEFAULT_PORT) {
+class ConstellationServer(private val graph: AnalyzedGraph, port: Int = DEFAULT_PORT) {
 
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", port), 0)
     private val executor = Executors.newFixedThreadPool(4)
 
     private val serviceJson by lazy {
         val service = ServiceOptics().transform(graph)
-        fun method(id: MethodId) = mapOf("id" to id.render(), "owner" to id.owner, "signature" to id.signature.render())
+        fun method(id: MethodId) = mapOf("id" to id.render(), "owner" to id.owner.classPath, "signature" to id.signature.render())
         ObjectMapper().writeValueAsString(mapOf(
             "entries" to service.entries.map(::method),
             "classes" to service.classes,
@@ -53,9 +53,10 @@ class ConstellationServer(private val graph: CodeGraph, port: Int = DEFAULT_PORT
             exchange.requestBody.close()
             val path = exchange.requestURI.path ?: "/"
             when {
+                path == "/api/methods" -> respond(exchange, 200, "application/json", GraphJson.methods(graph))
                 path == "/api/graph" -> handleGraph(exchange)
                 path == "/api/optics/service" -> respond(exchange, 200, "application/json", serviceJson)
-                path == "/api/meta" -> respond(exchange, 200, "application/json", GraphJson.meta(graph))
+                path == "/api/meta" -> respond(exchange, 200, "application/json", GraphJson.meta(graph.classGraph))
                 path.startsWith("/vendor/") -> static(exchange, path)
                 path == "/" || path.startsWith("/web/") || !path.contains("..") ->
                     static(exchange, if (path == "/") "/web/index.html" else "/web$path")
@@ -72,7 +73,7 @@ class ConstellationServer(private val graph: CodeGraph, port: Int = DEFAULT_PORT
 
     private fun handleGraph(exchange: HttpExchange) {
         val filters = GraphQuery.parse(exchange.requestURI.rawQuery)
-        val filtered = graph.filter(filters.nodes, filters.edges).filterCalls(filters.calls)
+        val filtered = graph.classGraph.filter(filters.nodes, filters.edges).filterCalls(filters.calls)
         respond(exchange, 200, "application/json", GraphJson.graph(filtered))
     }
 

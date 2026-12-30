@@ -15,7 +15,7 @@ Gradle-плагин `org.example.constellation` (задача `constellation` в
 ./gradlew build                    # сборка + все тесты
 ./gradlew test -PskipPerfSmoke     # тесты без perf-smoke (тег perf-smoke: прогон на kotlin-stdlib)
 ./gradlew :core:test               # тесты одного модуля
-./gradlew :core:test --tests "org.example.constellation.core.api.query.PredicatesTest"   # один тест-класс
+./gradlew :core:test --tests "org.example.constellation.core.api.v2.query.PredicatesTest"   # один тест-класс
 ```
 
 Догфуд на самом репозитории:
@@ -41,27 +41,25 @@ Toolchain: Kotlin 2.4.20, Gradle wrapper 9.6, JVM toolchain 21.
 
 ### core — закрытая модель кода, не знает про UI/HTTP/Gradle
 
-Единственный пакет, доступный внешним потребителям, — `core.api` (всё вне него
+Единственный пакет, доступный внешним потребителям, — `core.api.v2` (всё вне него
 помечено `internal`, компилятор запрещает доступ извне модуля):
 
-- `api/` — точка входа анализа: `ProjectAnalyzer().analyze(AnalysisRequest(roots,
-  registry))`. `ClassRoot` несёт метки module/source set от вызывающего (плагин
+- `api/v2/` — точка входа анализа: `ProjectAnalyzer().analyze(roots, registry)`. `ClassRoot` несёт метки module/source set от вызывающего (плагин
   знает их из Gradle, CLI запрашивает их у системы сборки или выводит из переданных путей). Классы `Foo$bar$1`
-  (лямбды, анонимные объекты) не становятся вершинами — их call-рёбра
+  (лямбды, анонимные объекты) скрыты на графе классов — их call-рёбра
   атрибутируются enclosing-классу через `EnclosingMethod` (`resolveOwners`).
-- `api/model/` — замкнутая модель: `Node`, `Edge`, `CodeGraph`. Всё отсортировано по
+- `api/v2/model/` — граф методов `CodeGraph`, представление классов `ClassGraph` с `Node` и `Edge`. Всё отсортировано по
   построению, поэтому JSON детерминирован — сохраняйте это. `MethodSignature` —
   читаемые сигнатуры (`zip(String, int[]): int`); `MethodInfo` = сигнатура +
   `MethodTrait`-ы (у вызовов STATIC не бывает — статика это тип ребра);
-  JVM-дескрипторы существуют только внутри анализатора
-  (`analyze/internal/DescriptorParser`, `analyze/internal/MethodTraits`).
-- `api/query/` — компонуемые предикаты `NodePredicate`/`EdgePredicate` + фабрики и
-  комбинаторы `and`/`or`/`not`, `CodeGraph.filter`; `CodeGraph.filterCalls` —
+  JVM-дескрипторы входят в `MethodId` и доступны через `/api/methods`.
+- `api/v2/query/` — компонуемые предикаты `NodePredicate`/`EdgePredicate` + фабрики и
+  комбинаторы `and`/`or`/`not`, `ClassGraph.filter`; `ClassGraph.filterCalls` —
   трансформация call-рёбер (обрезка записей по трейту метода, опустевшие рёбра
   удаляются). Логика фильтрации живёт только здесь; HTTP-слой лишь компонует
   предикаты из query-параметров.
-- `api/traits/` — значения трейтов и `TraitRegistry` (built-ins + ServiceLoader
-  через `META-INF/services/...ClassTraitProvider`); `api/traits/spi/` — контракт
+- `api/v2/traits/` — значения трейтов и `TraitRegistry` (built-ins + ServiceLoader
+  через `META-INF/services/...ClassTraitProvider`); `api/v2/traits/spi/` — контракт
   для сторонних провайдеров (`ClassTraitProvider`, `ClassContext`,
   `MethodDecl`/`StaticFieldDecl`). Built-ins `DataModel` и `StaticComponent` —
   `internal` в `traits/builtin/`. Провайдер автоматически попадает в JSON

@@ -1,16 +1,16 @@
 package org.example.constellation.webui.server
 
-import org.example.constellation.core.api.model.ClassKind
-import org.example.constellation.core.api.model.ClassOrigin
-import org.example.constellation.core.api.model.Edge
-import org.example.constellation.core.api.model.MethodInfo
-import org.example.constellation.core.api.model.MethodSignature
-import org.example.constellation.core.api.model.MethodTrait
-import org.example.constellation.core.api.model.Node
-import org.example.constellation.core.api.model.PrimitiveKind
-import org.example.constellation.core.api.model.Relation
-import org.example.constellation.core.api.model.TypeRef
-import org.example.constellation.core.api.traits.DataModel
+import org.example.constellation.core.api.v2.model.ClassKind
+import org.example.constellation.core.api.v2.model.ClassOrigin
+import org.example.constellation.core.api.v2.model.Edge
+import org.example.constellation.core.api.v2.model.MethodInfo
+import org.example.constellation.core.api.v2.model.MethodSignature
+import org.example.constellation.core.api.v2.model.MethodTrait
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.model.PrimitiveKind
+import org.example.constellation.core.api.v2.model.Relation
+import org.example.constellation.core.api.v2.model.TypeRef
+import org.example.constellation.core.api.v2.traits.DataModel
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -98,8 +98,8 @@ class GraphQueryTest {
         val stat = node(
             "app.Registry", origin = ClassOrigin.Project("app", "main"),
             traits = listOf(
-                org.example.constellation.core.api.traits.StaticComponent(
-                    org.example.constellation.core.api.traits.StaticComponent.CarrierKind.OBJECT,
+                org.example.constellation.core.api.v2.traits.StaticComponent(
+                    org.example.constellation.core.api.v2.traits.StaticComponent.CarrierKind.OBJECT,
                 ),
             ),
         )
@@ -133,7 +133,7 @@ class GraphQueryTest {
         id: String,
         kind: ClassKind = ClassKind.CLASS,
         origin: ClassOrigin,
-        traits: List<org.example.constellation.core.api.traits.ClassTrait> = emptyList(),
+        traits: List<org.example.constellation.core.api.v2.traits.ClassTrait> = emptyList(),
     ) = Node(
         id = id, kind = kind, origin = origin, pkg = id.substringBeforeLast('.', ""),
         simpleName = id.substringAfterLast('.'), traits = traits,

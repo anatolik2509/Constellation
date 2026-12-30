@@ -1,7 +1,7 @@
-package org.example.constellation.core.api.v1.traits
+package org.example.constellation.core.api.v2.traits
 
-import org.example.constellation.core.api.v1.traits.spi.ClassContext
-import org.example.constellation.core.api.v1.traits.spi.ClassTraitProvider
+import org.example.constellation.core.api.v2.traits.spi.ClassContext
+import org.example.constellation.core.api.v2.traits.spi.ClassTraitProvider
 
 object EverythingProvider : ClassTraitProvider {
     override val id = TraitId("test.everything")

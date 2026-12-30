@@ -1,17 +1,16 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
-import org.example.constellation.core.api.v1.ProjectAnalyzer
-import org.example.constellation.core.api.v1.query.filterCalls
+import org.example.constellation.core.api.v2.ClassRoot
+import org.example.constellation.core.api.v2.ProjectAnalyzer
+import org.example.constellation.core.api.v2.query.filterCalls
 
-import org.example.constellation.core.api.v1.model.ClassKind
-import org.example.constellation.core.api.v1.model.ClassOrigin
-import org.example.constellation.core.api.v1.model.CodeGraph
-import org.example.constellation.core.api.v1.model.Edge
-import org.example.constellation.core.api.v1.model.MethodTrait
-import org.example.constellation.core.api.v1.model.Node
-import org.example.constellation.core.api.v1.model.Relation
+import org.example.constellation.core.api.v2.model.ClassKind
+import org.example.constellation.core.api.v2.model.ClassOrigin
+import org.example.constellation.core.api.v2.model.ClassGraph
+import org.example.constellation.core.api.v2.model.Edge
+import org.example.constellation.core.api.v2.model.MethodTrait
+import org.example.constellation.core.api.v2.model.Node
+import org.example.constellation.core.api.v2.model.Relation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -30,12 +29,12 @@ class ProjectAnalyzerTest {
         FixtureCompiler.compile(tmp, RICH_FIXTURE).outDir.resolve("demo")
     }
 
-    private fun analyze(vararg roots: ClassRoot = arrayOf(ClassRoot(demoDir, "fixture", "main"))): CodeGraph =
-        ProjectAnalyzer().analyze(AnalysisRequest(roots.toList()))
+    private fun analyze(vararg roots: ClassRoot = arrayOf(ClassRoot(demoDir, "fixture", "main"))): ClassGraph =
+        ProjectAnalyzer().analyze(roots.toList()).classGraph
 
-    private fun node(graph: CodeGraph, id: String): Node? = graph.node(id)
+    private fun node(graph: ClassGraph, id: String): Node? = graph.node(id)
 
-    private fun edge(graph: CodeGraph, from: String, to: String, type: Relation): Edge? =
+    private fun edge(graph: ClassGraph, from: String, to: String, type: Relation): Edge? =
         graph.outgoing(from).firstOrNull { it.to == to && it.type == type }
 
     @Test
@@ -197,18 +196,18 @@ class ProjectAnalyzerTest {
                 public static void helper() { }
             }
         """.trimIndent())).outDir
-        val methods = analyze(ClassRoot(output, "fixture", "main")).methodGraph
+        val methods = ProjectAnalyzer().analyze(listOf(ClassRoot(output, "fixture", "main"))).execution
         val child = "demo.Child"
         assertTrue(methods.calls.any {
-            it.caller.owner == child && it.caller.signature.name == "run" &&
-                it.target.owner == child && it.target.signature.name == "helper" && it.dispatch.isStatic
+            it.caller.owner.classPath == child && it.caller.signature.name == "run" &&
+                it.target.owner.classPath == child && it.target.signature.name == "helper" && it.dispatch.isStatic
         })
         assertTrue(methods.calls.any { it.caller == it.target && it.caller.signature.name == "step" && !it.dispatch.isStatic })
         assertEquals(
             setOf("demo.Base", "demo.Job"),
             methods.overrides.filter {
-                it.overriding.owner == child && it.overriding.signature.render() == "run(): String"
-            }.map { it.overridden.owner }.toSet(),
+                it.overriding.owner.classPath == child && it.overriding.signature.render() == "run(): String"
+            }.map { it.overridden.owner.classPath }.toSet(),
         )
         assertTrue(methods.overrides.none { it.overriding.signature.name in setOf("helper", "hidden") })
         assertEquals("count", methods.types.getValue(child).fields.single().name)
@@ -257,9 +256,9 @@ class ProjectAnalyzerTest {
             class Unreachable {}
             class OtherOnly {}
         """.trimIndent())).outDir
-        val graph = analyze(ClassRoot(output.resolve("demo"), "fixture", "main"))
-        val service = org.example.constellation.core.api.v1.optics.ServiceOptics().transform(graph)
-        val byRoot = service.allocations.groupBy { it.entry.owner }
+        val graph = ProjectAnalyzer().analyze(listOf(ClassRoot(output.resolve("demo"), "fixture", "main")))
+        val service = org.example.constellation.core.api.v2.optics.ServiceOptics().transform(graph)
+        val byRoot = service.allocations.groupBy { it.entry.owner.classPath }
         assertEquals(setOf("demo.Launch", "demo.Other"), byRoot.keys)
         assertEquals(
             setOf("Worker", "Direct", "FromConstructor", "FromWorker", "FromAlternative", "FromInitializer", "RootInit", "ArrayList", "Library"),
@@ -269,12 +268,12 @@ class ProjectAnalyzerTest {
         val path = byRoot.getValue("demo.Launch").single { it.createdClass == "demo.FromWorker" }
         assertEquals(listOf("main", "helper", "run"), path.chain.map { it.signature.name })
 
-        val withoutStdlib = org.example.constellation.core.api.v1.optics.ServiceOptics(excludeStandardLibrary = true)
+        val withoutStdlib = org.example.constellation.core.api.v2.optics.ServiceOptics(excludeStandardLibrary = true)
             .transform(graph)
         assertTrue(withoutStdlib.classes.any { it.name == "deps.Library" })
         assertTrue(withoutStdlib.allocations.none { it.createdClass == "java.util.ArrayList" })
 
-        val internalOnly = org.example.constellation.core.api.v1.optics.ServiceOptics(excludeExternal = true)
+        val internalOnly = org.example.constellation.core.api.v2.optics.ServiceOptics(excludeExternal = true)
             .transform(graph)
         assertEquals(service.entries, internalOnly.entries)
         assertTrue(path in internalOnly.allocations)
@@ -304,8 +303,8 @@ class ProjectAnalyzerTest {
             checkNotNull(javaClass.getResourceAsStream(file)).use { Files.copy(it, root.resolve(file)) }
         }
 
-        val graph = analyze(ClassRoot(root, "fixture", "main"))
-        val service = org.example.constellation.core.api.v1.optics.ServiceOptics().transform(graph)
+        val graph = ProjectAnalyzer().analyze(listOf(ClassRoot(root, "fixture", "main")))
+        val service = org.example.constellation.core.api.v2.optics.ServiceOptics().transform(graph)
         assertEquals(
             setOf("ServiceProductFixture", "ServiceStaticProductFixture"),
             service.classes.map { it.name.substringAfterLast('.') }.toSet(),
@@ -432,7 +431,7 @@ class ProjectAnalyzerTest {
     fun `duplicate roots - first wins and counted`() {
         val single = analyze()
         val root = ClassRoot(demoDir, "fixture", "main")
-        val doubled = ProjectAnalyzer().analyze(AnalysisRequest(listOf(root, root)))
+        val doubled = ProjectAnalyzer().analyze(listOf(root, root)).classGraph
         assertEquals(single.nodes.map { it.id }, doubled.nodes.map { it.id })
         assertEquals(single.edges, doubled.edges)
         assertEquals(single.stats.analyzedClasses, doubled.stats.duplicatesSkipped)

@@ -9,6 +9,8 @@
 Java и Kotlin, точные вызовы методов (класс + имя + сигнатура) и прямое
 наследование, а классы внешних зависимостей определяются автоматически из ссылок.
 
+Для запуска без изменения целевого проекта см. [быстрый старт CLI](#быстрый-старт-cli).
+
 ## Быстрый старт (Gradle-плагин)
 
 Инструмент применяется к проекту с исходниками через Gradle-плагин:
@@ -100,11 +102,18 @@ classes** и **Hide standard library** скрывают классы и их р�
 API: `GET /api/graph?kinds=CLASS,DATA&edges=CALLS&pkgs=com.foo&xpkgs=java.*&xcalltraits=GETTER`,
 `GET /api/meta` — счётчики и каталоги трейтов (классов и методов).
 
+Полный граф методов доступен через `GET /api/methods`. В `methods` перечислены
+объявления, в `links` — связи `CALL`, `OVERRIDE` и `IMPLEMENTATION`. У каждой
+связи есть `source` и `target` с полями `owner`, `name`, `descriptor`.
+Статические вызовы имеют метку `STATIC`. Цель вызова может быть внешней.
+Фильтры графа классов на этот ответ не влияют.
+
 ## Архитектура
 
 | Модуль | Ответственность |
 |---|---|
-| `modules/core` | **закрытая модель кода**, компонуемые предикаты, система трейтов с открытым реестром провайдеров, анализатор (ASM живёт только здесь). Публичный контур — единственный пакет `core.api` (с подпакетами `model`/`query`/`traits`/`traits.spi`); всё остальное — `internal`. Не знает про UI, HTTP и Gradle |
+| `modules/core` | **закрытая модель кода**, компонуемые предикаты, система трейтов с открытым реестром провайдеров, анализатор (ASM живёт только здесь). Публичный контур — пакет `core.api.v2` (с подпакетами `model`/`query`/`traits`/`traits.spi`); всё остальное — `internal`. Не знает про UI, HTTP и Gradle |
+| `modules/cli` | Автономный JAR и скрипт запуска, сборка Gradle/Maven, обнаружение каталогов классов |
 | `modules/webui` | встраиваемый HTTP-сервер (JDK `HttpServer`), JSON-API, веб-страница с cytoscape.js (вендорена, без CDN) |
 | `modules/gradle-plugin` | Gradle-плагин `org.example.constellation`: задача `constellation`, зависит от компиляции, анализирует её результаты |
 
@@ -113,18 +122,26 @@ API: `GET /api/graph?kinds=CLASS,DATA&edges=CALLS&pkgs=com.foo&xpkgs=java.*&xcal
 и фильтрацию без повторного анализа.
 
 ```kotlin
-val graph = ProjectAnalyzer().analyze(AnalysisRequest(listOf(ClassRoot(classesDir, "app", "main"))))
-val service = graph.node("com.example.Service")
-val calls = graph.outgoing("com.example.Service").filter { it.type.isCall }
-val constructors = calls.flatMap { it.methods }.filter { it.isConstructor }
+import org.example.constellation.core.api.v2.ClassRoot
+import org.example.constellation.core.api.v2.ProjectAnalyzer
+import org.example.constellation.core.api.v2.model.Link
+
+val graph = ProjectAnalyzer().analyze(listOf(ClassRoot(classesDir, "app", "main")))
+val calls = graph.links.filter { it.kind == Link.Kind.CALL }
+val service = graph.classGraph.node("com.example.Service")
+val dependencies = graph.classGraph.outgoing("com.example.Service")
 ```
 
-Для анализа вызовов на уровне методов используй `graph.methodGraph`.
-Метод идентифицируется владельцем и полной сигнатурой. `calls` хранит
-вызывающий метод, символическую цель из байткода и вид диспетчеризации.
-`overrides` связывает переопределяющие методы с объявлениями в
-проанализированных предках. Иерархия, поля и объявления методов доступны
-в `types`. Для Web UI вызовы агрегируются в рёбра между классами.
+Метод идентифицируется бинарным именем класса, именем метода и полным
+JVM-дескриптором. В `graph.methods` доступны объявления, в `graph.roots` —
+вложенные пакеты, классы и их методы. Для обхода связей используй
+`graph.outgoing(id)` и `graph.incoming(id)`. В `graph.execution` сохранены
+операции, иерархия типов и данные для анализа достижимости в Service.
+Представление `graph.classGraph` агрегирует вызовы между классами для Graph и List.
+
+При переходе с v1 обнови импорты и регистрацию провайдеров ServiceLoader
+на `org.example.constellation.core.api.v2`. Вместо `AnalysisRequest` передавай
+в `analyze` список корней и опциональный `TraitRegistry`.
 
 Вызовы `super(...)`, `new` и ссылки на конструкторы других классов получают
 трейт `CONSTRUCTOR`. Связи наследования представлены собственными рёбрами.
@@ -133,51 +150,92 @@ val constructors = calls.flatMap { it.methods }.filter { it.isConstructor }
 
 - **Модель замкнута**: классы, виды, методы с читаемыми сигнатурами
   (`zip(String, int[]): int`), происхождение (`module` + source set или
-  external). JVM-дескрипторы существуют только внутри анализатора.
+  external).
 - **Трейты — плагины**: встроенные `DataModel` (java bean / kotlin data class /
   record / enum) и `StaticComponent` (object-одиночка со статическим `INSTANCE`,
   static nested class, класс только со статическими членами — file facade,
   утилита); сторонние провайдеры регистрируются в `TraitRegistry` (кодом или
   через `META-INF/services/...ClassTraitProvider`) и автоматически попадают в
   JSON (`traits` у вершин, `traitCatalog` в meta) и в панель фильтров.
-- `ProjectAnalyzer().analyze(AnalysisRequest(roots, registry))` — точка входа
+- `ProjectAnalyzer().analyze(roots, registry)` — точка входа
   анализа; метки модулей передаются вызывающим (плагин знает их из Gradle).
-- Классы вида `Foo$bar$1` (лямбды, анонимные объекты) не становятся вершинами,
+- В представлении классов типы вида `Foo$bar$1` (лямбды, анонимные объекты) не становятся вершинами,
   но их вызовы атрибутируются enclosing-классу через `EnclosingMethod`.
 
 ## Быстрый старт (CLI)
 
-Собери автономный JAR из корня Constellation:
+### Сборка
+
+Для сборки нужен JDK 21. Gradle Wrapper входит в репозиторий. Из корня
+Constellation выполни команды в одном терминале.
 
 ```bash
 ./gradlew :cli:standaloneJar
+JAR="$PWD/modules/cli/build/libs/constellation.jar"
+java -jar "$JAR" --help
 ```
 
-Перейди в корень Java- или Kotlin-проекта на Gradle или Maven и запусти
-JAR с Java 21 или новее:
+Файл `constellation.jar` содержит зависимости и Web UI. Его можно скопировать
+на другую машину с Java 21 или новее. Для проверки CLI на самом Constellation
+выполни `java -jar "$JAR"` из корня репозитория.
+
+### Запуск на Gradle или Maven
+
+Укажи корень проекта с `settings.gradle(.kts)`, `build.gradle(.kts)` или
+`pom.xml`. Для многомодульной сборки укажи общий корень. Подключать плагин
+Constellation к проекту не требуется.
+
+```bash
+java -jar "$JAR" --project=/path/to/project
+```
+
+Без `--project` CLI анализирует текущий каталог. Переменная `JAR` из шага
+сборки хранит абсолютный путь и продолжит работать после смены каталога.
 
 ```bash
 cd /path/to/project
-java -jar /path/to/Constellation/modules/cli/build/libs/constellation.jar
+java -jar "$JAR" --include-tests --port=0 --no-browser
 ```
 
-CLI определит систему сборки, скомпилирует основные классы, запустит сервер
-на `http://127.0.0.1:8080` и откроет граф в браузере, если это поддерживается.
-CLI использует wrapper целевого проекта при наличии, иначе берёт `gradle`
-или `mvn` из `PATH`.
+CLI определит систему сборки и скомпилирует классы. Для Gradle он использует
+`gradlew` или команду `gradle` из `PATH`, для Maven — `mvnw` или `mvn`.
+Maven также запускает `help:effective-pom` для получения выходных каталогов.
+Запускай анализ только на доверенных проектах, так как их сборочные скрипты
+будут выполнены.
 
-- `--project=<dir>` указывает другой корень проекта.
-- `--build-tool=gradle|maven` выбирает систему сборки, если в корне есть обе.
-- `--include-tests` добавляет компиляцию и анализ тестовых классов.
-- `--no-build` использует уже скомпилированные классы.
-- `--no-browser` оставляет открытие URL пользователю, `--port=8090` меняет порт.
-- Вместо проекта можно передать один или несколько каталогов с готовыми `.class`.
-- `--help` показывает параметры запуска.
+По умолчанию сервер слушает [127.0.0.1:8080](http://127.0.0.1:8080/).
+CLI печатает адрес в строке `Constellation running at` и по возможности
+открывает браузер. Для остановки нажми `Ctrl+C`.
 
-Команда `./gradlew :cli:installDist` также собирает дистрибутив со скриптом
-`modules/cli/build/install/constellation/bin/constellation`. Скрипт принимает
-те же параметры. `./startup.sh` собирает этот дистрибутив и запускает его
-для самого Constellation.
+| Параметр | Действие |
+|---|---|
+| `--project=<dir>` | Задаёт корень проекта |
+| `--build-tool=gradle` или `--build-tool=maven` | Выбирает систему сборки, если в корне есть обе |
+| `--include-tests` | Добавляет тестовые классы, без запуска тестов |
+| `--no-build` | Пропускает компиляцию, но вызывает Gradle или Maven для поиска каталогов |
+| `--port=8090` | Меняет порт. Значение `0` выбирает свободный порт |
+| `--no-browser` | Отключает автоматическое открытие браузера |
+| `--help` | Показывает справку |
+
+### Готовые классы и запуск через скрипт
+
+Чтобы полностью пропустить вызов системы сборки, передай один или несколько
+каталогов с файлами `.class` без `--project` и `--build-tool`.
+
+```bash
+java -jar "$JAR" /path/to/app/target/classes /path/to/lib/target/classes
+```
+
+Из корня Constellation можно собрать дистрибутив и запустить CLI через скрипт.
+Он принимает те же параметры, что и JAR.
+
+```bash
+./gradlew :cli:installDist
+./modules/cli/build/install/constellation/bin/constellation --project=/path/to/project
+```
+
+Команда `./startup.sh` объединяет сборку дистрибутива и запуск. По умолчанию
+она анализирует сам Constellation. Другой проект можно передать через `--project`.
 
 ## Разработка
 
@@ -186,9 +244,12 @@ CLI использует wrapper целевого проекта при нали
 ./gradlew test -PskipPerfSmoke   # без перф-смока
 ```
 
-Тесты (~103): анализатор на javac-фикстурах, трейты/реестр (включая
+Тесты: анализатор на javac-фикстурах, трейты/реестр (включая
 ServiceLoader), предикаты, JSON/API, смок сервера, ProjectBuilder + TestKit
-для плагина, self-dogfood и perf-smoke.
+для плагина, self-dogfood и perf-smoke. Задача `:cli:test` запускает автономный JAR
+на многомодульных проектах Gradle и Maven и проверяет HTTP API. Для Maven-теста
+нужен `mvn` в PATH, иначе JUnit пропустит его. В режиме `--offline` плагины
+и зависимости Maven должны быть в локальном кэше.
 
 ## Ограничения
 

@@ -1,8 +1,9 @@
 package org.example.constellation.core.analyze
 
+import org.example.constellation.core.api.v2.model.node.MethodId
 import org.example.constellation.core.analyze.internal.DescriptorParser
 import org.example.constellation.core.analyze.internal.MethodTraits
-import org.example.constellation.core.api.v1.model.*
+import org.example.constellation.core.api.v2.model.*
 import org.example.constellation.core.util.Names
 import org.objectweb.asm.Opcodes.*
 
@@ -33,9 +34,7 @@ internal fun buildExecutionIndex(classes: Collection<RawClassInfo>): ExecutionIn
                                 Names.toDotName(operation.owner), staticField(operation.name, operation.descriptor), operation.isWrite,
                             )
                             is RawOperation.Call -> ExecutionOperation.Call(
-                                MethodId(Names.toDotName(operation.owner), DescriptorParser.parseMethod(
-                                    operation.name, operation.descriptor,
-                                )),
+                                MethodId(Address(Names.toDotName(operation.owner)), operation.name, operation.descriptor),
                                 when (operation.opcode) {
                                     INVOKESTATIC -> Dispatch.STATIC
                                     INVOKESPECIAL -> Dispatch.SPECIAL

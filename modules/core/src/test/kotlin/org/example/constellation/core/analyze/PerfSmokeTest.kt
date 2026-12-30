@@ -1,8 +1,7 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
-import org.example.constellation.core.api.v1.ProjectAnalyzer
+import org.example.constellation.core.api.v2.ClassRoot
+import org.example.constellation.core.api.v2.ProjectAnalyzer
 
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
@@ -20,7 +19,7 @@ class PerfSmokeTest {
         )
         val started = System.nanoTime()
         val g = ProjectAnalyzer()
-            .analyze(AnalysisRequest(listOf(ClassRoot(mainClasses, "core", "main"))))
+            .analyze(listOf(ClassRoot(mainClasses, "core", "main"))).classGraph
         val elapsedMs = (System.nanoTime() - started) / 1_000_000
 
         println("perf-smoke result: ${g.nodes.size} nodes, ${g.edges.size} edges in $elapsedMs ms")

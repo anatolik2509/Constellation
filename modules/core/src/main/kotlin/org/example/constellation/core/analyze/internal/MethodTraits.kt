@@ -1,9 +1,9 @@
 package org.example.constellation.core.analyze.internal
 
-import org.example.constellation.core.api.v1.model.MethodSignature
-import org.example.constellation.core.api.v1.model.MethodTrait
-import org.example.constellation.core.api.v1.model.PrimitiveKind
-import org.example.constellation.core.api.v1.model.TypeRef
+import org.example.constellation.core.api.v2.model.MethodSignature
+import org.example.constellation.core.api.v2.model.MethodTrait
+import org.example.constellation.core.api.v2.model.PrimitiveKind
+import org.example.constellation.core.api.v2.model.TypeRef
 import org.objectweb.asm.Opcodes.ACC_PUBLIC
 import org.objectweb.asm.Opcodes.ACC_STATIC
 

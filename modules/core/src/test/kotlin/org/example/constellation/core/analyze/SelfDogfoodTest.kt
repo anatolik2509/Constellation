@@ -1,10 +1,9 @@
 package org.example.constellation.core.analyze
 
-import org.example.constellation.core.api.v1.AnalysisRequest
-import org.example.constellation.core.api.v1.ClassRoot
-import org.example.constellation.core.api.v1.ProjectAnalyzer
+import org.example.constellation.core.api.v2.ClassRoot
+import org.example.constellation.core.api.v2.ProjectAnalyzer
 
-import org.example.constellation.core.api.v1.model.Relation
+import org.example.constellation.core.api.v2.model.Relation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,8 +22,8 @@ class SelfDogfoodTest {
         )
         assertTrue(Files.isDirectory(mainClasses), "no compiled classes at $mainClasses")
         ProjectAnalyzer().analyze(
-            AnalysisRequest(listOf(ClassRoot(mainClasses, module = "core", sourceSet = "main"))),
-        )
+            listOf(ClassRoot(mainClasses, module = "core", sourceSet = "main")),
+        ).classGraph
     }
 
     @Test
@@ -35,15 +34,15 @@ class SelfDogfoodTest {
         assertTrue(g.stats.parseErrors.isEmpty(), "unexpected parse errors: ${g.stats.parseErrors.take(3)}")
 
         for (id in listOf(
-            "org.example.constellation.core.api.v1.ProjectAnalyzer",
+            "org.example.constellation.core.api.v2.ProjectAnalyzer",
             "org.example.constellation.core.analyze.ClassScanner",
-            "org.example.constellation.core.api.v1.query.NodePredicates",
+            "org.example.constellation.core.api.v2.query.NodePredicates",
             "org.example.constellation.core.traits.builtin.DataModelProvider",
         )) {
             assertTrue(g.nodes.any { it.id == id }, "missing node $id")
         }
         assertTrue(
-            g.edges.any { it.from == "org.example.constellation.core.api.v1.ProjectAnalyzer" },
+            g.edges.any { it.from == "org.example.constellation.core.api.v2.ProjectAnalyzer" },
             "no call edges out of ProjectAnalyzer",
         )
     }
@@ -52,14 +51,14 @@ class SelfDogfoodTest {
     fun `origin labels flow from the root`() {
         val g = graph
         val analyzer = g.nodes.first { it.id.endsWith("ProjectAnalyzer") }
-        assertEquals("core", (analyzer.origin as org.example.constellation.core.api.v1.model.ClassOrigin.Project).module)
-        assertEquals("main", (analyzer.origin as org.example.constellation.core.api.v1.model.ClassOrigin.Project).sourceSet)
+        assertEquals("core", (analyzer.origin as org.example.constellation.core.api.v2.model.ClassOrigin.Project).module)
+        assertEquals("main", analyzer.origin.sourceSet)
     }
 
     @Test
     fun `comparator lambda calls are attributed to the enclosing class`() {
-        // `analyze()` sorts with sortedBy/compareBy; kotlinc emits the comparators as
-        // `BytecodeGraphBuilder$analyze$$inlined$sortedBy$1`-style classes. The analyzer's own
+        // `build()` sorts with sortedBy/compareBy; kotlinc emits the comparators as
+        // `BytecodeGraphBuilder$build$$inlined$sortedBy$1`-style classes. The analyzer's own
         // bytecode never calls ComparisonsKt.compareValues directly — the edge below exists
         // only if the analyzer attributed the excluded comparator classes via EnclosingMethod.
         // kotlinc dispatches compareValues with invokestatic, so the edge is CALLS_STATIC.
